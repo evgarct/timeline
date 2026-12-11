@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
@@ -57,7 +58,8 @@ import java.io.File
 @Composable
 fun LocalUploadingBatchCard(
     batch: LocalPendingPhotoBatch,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onDelete: () -> Unit = {}
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val total = batch.photos.size.coerceAtLeast(1)
@@ -116,18 +118,34 @@ fun LocalUploadingBatchCard(
                     color = colorScheme.onSurfaceVariant
                 )
             } else {
-                Surface(
-                    onClick = onRetry,
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onRetry,
+                        shape = CircleShape,
+                        color = colorScheme.surfaceContainer
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Text(stringResource(R.string.food_capture_retry), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Text(stringResource(R.string.food_capture_retry), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Surface(
+                        onClick = onDelete,
+                        shape = CircleShape,
+                        color = colorScheme.surfaceContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Text(stringResource(R.string.food_capture_preview_delete), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
             }

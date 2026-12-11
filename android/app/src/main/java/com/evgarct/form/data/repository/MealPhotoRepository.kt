@@ -10,10 +10,17 @@ import com.evgarct.form.data.models.MealPhotoBatchListResponse
 import com.evgarct.form.data.models.MealPhotoBatchSingleResponse
 import com.evgarct.form.data.models.MealPhotoUpdateItem
 import com.evgarct.form.data.models.PatchMealPhotoBatchRequest
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 
 class MealPhotoRepository(private val apiClient: ApiClient) {
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private val requestJson = Json(apiClient.json) {
+        explicitNulls = false
+    }
 
     suspend fun listBatchesForDate(mealDate: String): Result<List<MealPhotoBatch>> = runCatching {
         val raw = apiClient.get("/api/nutrition/photo-batches", mapOf("date" to mealDate))
@@ -21,7 +28,7 @@ class MealPhotoRepository(private val apiClient: ApiClient) {
     }
 
     suspend fun createBatch(request: CreateMealPhotoBatchRequest): Result<CreateMealPhotoBatchResponse> = runCatching {
-        val body = apiClient.json.encodeToString(request)
+        val body = requestJson.encodeToString(request)
         val raw = apiClient.postJson("/api/nutrition/photo-batches", body)
         apiClient.json.decodeFromString<CreateMealPhotoBatchResponse>(raw)
     }
@@ -63,7 +70,7 @@ class MealPhotoRepository(private val apiClient: ApiClient) {
     }.getOrNull()
 
     private suspend fun patchBatch(batchId: String, patch: PatchMealPhotoBatchRequest): Result<MealPhotoBatch> = runCatching {
-        val body = apiClient.json.encodeToString(patch)
+        val body = requestJson.encodeToString(patch)
         val raw = apiClient.patchJson("/api/nutrition/photo-batches/$batchId", body)
         apiClient.json.decodeFromString<MealPhotoBatchSingleResponse>(raw).batch
     }

@@ -7,6 +7,8 @@ describe("meal photo batches REST, 7-day TTL, report access & MCP tools", () => 
   beforeEach(() => {
     vi.resetModules();
     vi.restoreAllMocks();
+    vi.doUnmock("@/data/media-repository");
+    vi.doUnmock("@/data/nutrition-report-repository");
     process.env.E2E_DEMO_MODE = "true";
   });
 
@@ -276,5 +278,52 @@ describe("meal photo batches REST, 7-day TTL, report access & MCP tools", () => 
       })
     }));
     expect(overQuotaRes.status).toBe(413);
+  });
+
+  it("accepts explicit null optional fields emitted by kotlinx.serialization on POST and PATCH", async () => {
+    const { listRoute, itemRoute } = await setupMocks();
+
+    const createRes = await listRoute.POST(new Request("https://form.test/api/nutrition/photo-batches", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        mealDate: "2026-12-11",
+        timezone: "Europe/Prague",
+        mealType: "dinner",
+        note: null,
+        photos: [
+          {
+            sizeBytes: 180_000,
+            thumbnailSizeBytes: 22_000,
+            width: 1200,
+            height: 1600,
+            mimeType: "image/jpeg",
+            detectedBarcode: null
+          }
+        ]
+      })
+    }));
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json();
+    expect(created.batch.note).toBeNull();
+    expect(created.batch.photos[0].detectedBarcode).toBeNull();
+
+    const patchRes = await itemRoute.PATCH(
+      new Request(`https://form.test/api/nutrition/photo-batches/${created.batch.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mealDate: null,
+          mealType: null,
+          note: null,
+          clarificationAnswer: null,
+          action: "complete",
+          photoUpdates: null
+        })
+      }),
+      { params: Promise.resolve({ id: created.batch.id }) }
+    );
+    expect(patchRes.status).toBe(200);
+    expect((await patchRes.json()).batch.status).toBe("queued");
   });
 });
