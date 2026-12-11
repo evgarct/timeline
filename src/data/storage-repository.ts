@@ -3,12 +3,17 @@ import { eq } from "drizzle-orm";
 import { database } from "@/db/client";
 import { storagePolicies } from "@/db/schema";
 import { getMediaStorageUsedBytes } from "./media-repository";
+import { getMealPhotoStorageUsedBytes } from "./meal-photo-repository";
 import { normalizeOwnerAllowlist, resolveStorageLimit, type StorageQuota } from "@/domain/storage";
 
 export async function getStorageQuota(userId: string): Promise<StorageQuota> {
-  const policyLimitBytes = await getPolicyLimitBytes(userId);
+  const [policyLimitBytes, mediaBytes, mealPhotoBytes] = await Promise.all([
+    getPolicyLimitBytes(userId),
+    getMediaStorageUsedBytes(userId),
+    getMealPhotoStorageUsedBytes(userId)
+  ]);
   return {
-    usedBytes: await getMediaStorageUsedBytes(userId),
+    usedBytes: mediaBytes + mealPhotoBytes,
     limitBytes: resolveStorageLimit({
       userId,
       policyLimitBytes,

@@ -3,8 +3,9 @@ import { mealTypeSchema } from "@/domain/nutrition";
 
 export const MEAL_PHOTO_RETENTION_DAYS = 7;
 export const MEAL_PHOTO_LIFETIME_MS = MEAL_PHOTO_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+export const ABANDONED_UPLOAD_MS = 24 * 60 * 60 * 1000;
 export const MAX_MEAL_PHOTOS_PER_BATCH = 10;
-export const MAX_MEAL_PHOTO_BYTES = 12 * 1024 * 1024;
+export const MAX_MEAL_PHOTO_BYTES = 4 * 1024 * 1024;
 export const MEAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export const mealPhotoBatchStatuses = [

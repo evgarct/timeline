@@ -1,16 +1,20 @@
 import {
   createMealPhotoBatch,
+  deleteMealPhotoBatchRows,
+  listExpiredMealPhotoBatches,
   listMealPhotoBatches,
   type MealPhotoBatchWithPhotos
 } from "@/data/meal-photo-repository";
+import { getStorageQuota } from "@/data/storage-repository";
 import {
   MEAL_DATE_PATTERN,
   createMealPhotoBatchSchema,
   mealPhotoBatchStatusSchema,
   type MealPhotoBatchStatus
 } from "@/domain/meal-photos";
+import { canReserveStorage } from "@/domain/storage";
 import { getCurrentUserId } from "@/lib/current-user";
-import { createUploadUrl, isR2Configured } from "@/lib/r2";
+import { createUploadUrl, deleteObjects, isR2Configured } from "@/lib/r2";
 
 export function serializeMealPhotoBatch(batch: MealPhotoBatchWithPhotos) {
   return {
@@ -100,6 +104,33 @@ export async function POST(request: Request) {
   const parsed = createMealPhotoBatchSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json({ error: "invalid_request", details: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const proposedBytes = parsed.data.photos.reduce(
+    (sum, p) => sum + p.sizeBytes + (p.thumbnailSizeBytes ?? 0),
+    0
+  );
+
+  // Enforce backend storage quota. If over limit, first sweep any already-expired (>7d) or abandoned
+  // batches for this user so expired meal photos immediately free up quota before rejecting.
+  let quota = await getStorageQuota(userId);
+  if (!canReserveStorage(quota, proposedBytes)) {
+    const expired = await listExpiredMealPhotoBatches(new Date(), 50, userId);
+    for (const oldBatch of expired) {
+      const keys = oldBatch.photos.flatMap((p) =>
+        p.thumbnailObjectKey ? [p.objectKey, p.thumbnailObjectKey] : [p.objectKey]
+      );
+      try {
+        if (keys.length) await deleteObjects(keys);
+        await deleteMealPhotoBatchRows([oldBatch.id]);
+      } catch {
+        // Daily cron will retry.
+      }
+    }
+    quota = await getStorageQuota(userId);
+    if (!canReserveStorage(quota, proposedBytes)) {
+      return Response.json({ error: "storage_quota_exceeded" }, { status: 413 });
+    }
   }
 
   const batch = await createMealPhotoBatch({
