@@ -93,6 +93,8 @@ suspend fun enqueueFoodCaptureBatch(
     )
     FormApp.instance.mealPhotoQueueStore.enqueue(batch)
     MealPhotoUploadWorker.enqueue(context.applicationContext)
+    // Remove temporary camera/gallery draft copies immediately now that normalized files are queued.
+    shots.forEach { it.previewFile.delete() }
     batch
 }
 

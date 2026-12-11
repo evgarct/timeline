@@ -50,6 +50,40 @@ class MealPhotoQueueStore(private val context: Context) {
         }
     }
 
+    /**
+     * Keeps device storage tidy: drops queued batches older than 7 days, removes orphaned queue
+     * folders not referenced in queue.json, and sweeps draft camera files older than 24 hours.
+     */
+    fun cleanupStaleLocalFiles(nowMillis: Long = System.currentTimeMillis()) {
+        val sevenDaysMs = 7L * 24 * 60 * 60 * 1000
+        val oneDayMs = 24L * 60 * 60 * 1000
+
+        val activeIds: Set<String>
+        synchronized(lock) {
+            val expired = _pending.value.filter { nowMillis - it.createdAtMillis > sevenDaysMs }
+            if (expired.isNotEmpty()) {
+                val keep = _pending.value.filterNot { nowMillis - it.createdAtMillis > sevenDaysMs }
+                persistLocked(keep)
+                expired.forEach { File(File(context.filesDir, "meal_capture_queue"), it.localId).deleteRecursively() }
+            }
+            activeIds = _pending.value.map { it.localId }.toSet()
+        }
+
+        val queueRoot = File(context.filesDir, "meal_capture_queue")
+        queueRoot.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.name !in activeIds) {
+                child.deleteRecursively()
+            }
+        }
+
+        val draftDir = File(context.cacheDir, "food_capture_drafts")
+        draftDir.listFiles()?.forEach { file ->
+            if (nowMillis - file.lastModified() > oneDayMs) {
+                file.delete()
+            }
+        }
+    }
+
     private fun loadFromDisk(): List<LocalPendingPhotoBatch> {
         val file = queueFile
         if (!file.exists()) return emptyList()

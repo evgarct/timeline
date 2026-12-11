@@ -1,9 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { database } from "@/db/client";
 import { mealPhotoBatches, mealPhotos } from "@/db/schema";
 import {
+  ABANDONED_UPLOAD_MS,
   MEAL_PHOTO_LIFETIME_MS,
   defaultIncludeInPdfForRole,
   type MealPhotoBatchStatus,
@@ -445,6 +446,80 @@ export async function deleteMealPhotoBatch(userId: string, batchId: string): Pro
   await db.delete(mealPhotoBatches)
     .where(and(eq(mealPhotoBatches.userId, userId), eq(mealPhotoBatches.id, batchId)));
   return { deleted: true, objectKeys };
+}
+
+export async function getMealPhotoStorageUsedBytes(userId: string, now = new Date()): Promise<number> {
+  if (useMemory) {
+    return memoryPhotos
+      .filter((p) => p.userId === userId && p.expiresAt > now)
+      .reduce((sum, p) => sum + p.sizeBytes + (p.thumbnailSizeBytes ?? 0), 0);
+  }
+  if (!database) return 0;
+  const [row] = await database
+    .select({
+      total: sql<number>`coalesce(sum(${mealPhotos.sizeBytes} + coalesce(${mealPhotos.thumbnailSizeBytes}, 0)), 0)`
+    })
+    .from(mealPhotos)
+    .where(and(eq(mealPhotos.userId, userId), gt(mealPhotos.expiresAt, now)));
+  return Number(row?.total ?? 0);
+}
+
+export async function listExpiredMealPhotoBatches(
+  now = new Date(),
+  limit = 100,
+  userId?: string
+): Promise<MealPhotoBatchWithPhotos[]> {
+  const abandonedBefore = new Date(now.getTime() - ABANDONED_UPLOAD_MS);
+  if (useMemory) {
+    const expired = memoryBatches
+      .filter((b) => (userId ? b.userId === userId : true))
+      .filter((b) => b.expiresAt <= now || (b.status === "uploading" && b.createdAt <= abandonedBefore))
+      .slice(0, limit);
+    const ids = new Set(expired.map((b) => b.id));
+    const photos = memoryPhotos.filter((p) => ids.has(p.batchId));
+    return attachPhotos(expired, photos);
+  }
+  if (!database) return [];
+  const db = database;
+  const expiryCondition = or(
+    lte(mealPhotoBatches.expiresAt, now),
+    and(eq(mealPhotoBatches.status, "uploading"), lte(mealPhotoBatches.createdAt, abandonedBefore))
+  );
+  const whereClause = userId
+    ? and(eq(mealPhotoBatches.userId, userId), expiryCondition)
+    : expiryCondition;
+  const expired = await db.select().from(mealPhotoBatches)
+    .where(whereClause)
+    .limit(limit);
+  if (!expired.length) return [];
+  const batchIds = expired.map((b) => b.id);
+  const photos = await db.select().from(mealPhotos)
+    .where(inArray(mealPhotos.batchId, batchIds))
+    .orderBy(asc(mealPhotos.sortOrder));
+  return attachPhotos(expired, photos);
+}
+
+export async function deleteMealPhotoBatchRows(batchIds: string[]): Promise<number> {
+  if (!batchIds.length) return 0;
+  if (useMemory) {
+    const idSet = new Set(batchIds);
+    for (let i = memoryPhotos.length - 1; i >= 0; i--) {
+      if (idSet.has(memoryPhotos[i].batchId)) memoryPhotos.splice(i, 1);
+    }
+    let removed = 0;
+    for (let i = memoryBatches.length - 1; i >= 0; i--) {
+      if (idSet.has(memoryBatches[i].id)) {
+        memoryBatches.splice(i, 1);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+  const db = requireDatabase();
+  const deleted = await db.delete(mealPhotoBatches)
+    .where(inArray(mealPhotoBatches.id, batchIds))
+    .returning({ id: mealPhotoBatches.id });
+  return deleted.length;
 }
 
 export async function purgeExpiredMealPhotos(now = new Date()): Promise<{ deletedBatches: number; objectKeys: string[] }> {

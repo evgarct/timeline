@@ -110,6 +110,6 @@ export function nutritionReportObjectKeys(userId: string, reportId: string) {
 }
 
 export function mealPhotoObjectKeys(userId: string, batchId: string, photoId: string) {
-  const base = `users/${userNamespace(userId)}/meal-photos/${batchId}/${photoId}`;
+  const base = `meal-photos/${userNamespace(userId)}/${batchId}/${photoId}`;
   return { objectKey: `${base}.jpg`, thumbnailObjectKey: `${base}_thumb.jpg` };
 }
