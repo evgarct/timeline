@@ -28,7 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Adjust
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
@@ -44,6 +46,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -61,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -81,10 +89,17 @@ import com.evgarct.form.core.theme.TextSecondary
 import com.evgarct.form.data.models.FoodEntry
 import com.evgarct.form.data.models.FoodQuantity
 import com.evgarct.form.data.models.GoalStatus
+import com.evgarct.form.data.models.LocalPendingPhotoBatch
+import com.evgarct.form.data.models.MealPhotoBatch
 import com.evgarct.form.data.models.MealType
 import com.evgarct.form.data.models.NutrientValue
 import com.evgarct.form.data.models.NutritionSummary
 import com.evgarct.form.data.models.icon
+import com.evgarct.form.ui.nutrition.capture.LocalUploadingBatchCard
+import com.evgarct.form.ui.nutrition.capture.MealPhotoViewerSheet
+import com.evgarct.form.ui.nutrition.capture.RemoteMealPhotoBatchCard
+import com.evgarct.form.ui.nutrition.capture.captureMealLabelRes
+import com.evgarct.form.ui.nutrition.capture.formatMealDateIso
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -229,21 +244,55 @@ private fun DayTotalStat(
 }
 
 @Composable
-private fun DayTotalCard(daySummary: NutritionSummary, goals: StoredNutritionGoals) {
+private fun DayTotalCard(
+    daySummary: NutritionSummary,
+    goals: StoredNutritionGoals,
+    pendingBatchCount: Int = 0
+) {
     val colorScheme = MaterialTheme.colorScheme
     val onContainer = colorScheme.onPrimaryContainer
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(colorScheme.primaryContainer)
             .padding(horizontal = 16.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        DayTotalStat(Icons.Default.FitnessCenter, daySummary.protein, goals.protein, onContainer, Modifier.weight(1f))
-        DayTotalStat(Icons.Default.OilBarrel, daySummary.fat, goals.fat, onContainer, Modifier.weight(1f))
-        DayTotalStat(Icons.Default.BakeryDining, daySummary.carbohydrates, goals.carbohydrates, onContainer, Modifier.weight(1f))
-        DayTotalStat(Icons.Default.LocalFireDepartment, daySummary.calories, goals.calories, onContainer, Modifier.weight(1f), emphasized = true)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            DayTotalStat(Icons.Default.FitnessCenter, daySummary.protein, goals.protein, onContainer, Modifier.weight(1f))
+            DayTotalStat(Icons.Default.OilBarrel, daySummary.fat, goals.fat, onContainer, Modifier.weight(1f))
+            DayTotalStat(Icons.Default.BakeryDining, daySummary.carbohydrates, goals.carbohydrates, onContainer, Modifier.weight(1f))
+            DayTotalStat(Icons.Default.LocalFireDepartment, daySummary.calories, goals.calories, onContainer, Modifier.weight(1f), emphasized = true)
+        }
+        if (pendingBatchCount > 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.8.dp)
+                    .background(onContainer.copy(alpha = 0.22f))
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = onContainer.copy(alpha = 0.85f),
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = stringResource(R.string.food_capture_provisional_total, pendingBatchCount),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onContainer.copy(alpha = 0.85f)
+                )
+            }
+        }
     }
 }
 
@@ -405,8 +454,10 @@ private fun FoodEntryRow(
 @Composable
 private fun MealSectionHeader(
     meal: MealType,
+    photoCount: Int,
     isRepeating: Boolean,
     onToggleExpand: () -> Unit,
+    onOpenPhotos: () -> Unit,
     onAdd: () -> Unit,
     onRepeatFromYesterday: () -> Unit
 ) {
@@ -422,7 +473,7 @@ private fun MealSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -443,6 +494,21 @@ private fun MealSectionHeader(
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
+            if (photoCount > 0) {
+                Surface(
+                    onClick = onOpenPhotos,
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = stringResource(R.string.food_capture_meal_photos_badge, photoCount),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -494,20 +560,52 @@ fun NutritionScreen(
     onOpenNutrientsSheet: (List<NutrientValue>) -> Unit,
     onOpenGoalsEditor: () -> Unit,
     onOpenAddProduct: (MealType, Date) -> Unit,
-    onOpenEntryEditor: (FoodEntry) -> Unit
+    onOpenEntryEditor: (FoodEntry) -> Unit,
+    onOpenFoodCapture: (Date) -> Unit = {},
+    lastQueuedBatch: LocalPendingPhotoBatch? = null,
+    onClearLastQueuedBatch: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val prefs = FormApp.instance.appPreferences
     val viewModel: NutritionViewModel = viewModel()
     val timezone = remember { TimeZone.getDefault() }
     val colorScheme = MaterialTheme.colorScheme
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedDate by remember { mutableStateOf(Date()) }
+    var activePhotoViewerMeal by remember { mutableStateOf<MealType?>(null) }
     val cacheMap by viewModel.cacheState.collectAsState()
+    val localPendingAll by viewModel.localPendingPhotoBatches.collectAsState()
     val dayState = remember(cacheMap, selectedDate) { viewModel.dayState(selectedDate, timezone) }
     val entries = dayState.entries
+    val selectedDateIso = remember(selectedDate, timezone) { formatMealDateIso(selectedDate, timezone) }
+    val localPendingForDay = remember(localPendingAll, selectedDateIso) {
+        localPendingAll.filter { it.mealDate == selectedDateIso }
+    }
+    val remoteBatchesForDay = viewModel.remotePhotoBatchesByDate[selectedDateIso].orEmpty()
+    val pendingBatchCount = remember(localPendingForDay, remoteBatchesForDay) {
+        localPendingForDay.size + remoteBatchesForDay.count { it.isPending }
+    }
 
     LaunchedEffect(selectedDate) {
         viewModel.refresh(selectedDate, timezone)
+        viewModel.refreshPhotoBatches(selectedDate, timezone)
+    }
+
+    LaunchedEffect(lastQueuedBatch?.localId) {
+        val batch = lastQueuedBatch ?: return@LaunchedEffect
+        val mealLabel = context.getString(captureMealLabelRes(batch.parsedMealType))
+        val msg = context.getString(R.string.food_capture_queued_snackbar, batch.photos.size, mealLabel)
+        val undoLabel = context.getString(R.string.food_capture_undo)
+        val result = snackbarHostState.showSnackbar(
+            message = msg,
+            actionLabel = undoLabel,
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.cancelQueuedBatch(batch, selectedDate, timezone)
+        }
+        onClearLastQueuedBatch()
     }
 
     val daySummary = remember(entries) { NutritionSummary.fromEntries(entries) }
@@ -547,6 +645,7 @@ fun NutritionScreen(
     ) {
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { padding ->
             LazyColumn(
@@ -610,31 +709,59 @@ fun NutritionScreen(
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.secondaryContainer)
-                                .clickable { onOpenGoalsEditor() },
-                            contentAlignment = Alignment.Center
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Adjust,
-                                contentDescription = stringResource(R.string.nutrition_goals_edit),
-                                tint = colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primaryContainer)
+                                    .clickable { onOpenFoodCapture(selectedDate) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AddAPhoto,
+                                    contentDescription = stringResource(R.string.food_capture_shortcut_short),
+                                    tint = colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.secondaryContainer)
+                                    .clickable { onOpenGoalsEditor() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Adjust,
+                                    contentDescription = stringResource(R.string.nutrition_goals_edit),
+                                    tint = colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 item(key = "day-total") {
-                    DayTotalCard(daySummary = daySummary, goals = goals)
+                    DayTotalCard(
+                        daySummary = daySummary,
+                        goals = goals,
+                        pendingBatchCount = pendingBatchCount
+                    )
                 }
 
                 MealType.values().forEach { meal ->
                     item(key = meal.name) {
                         val mealEntries = entries.filter { it.mealType == meal }
+                        val mealLocalBatches = localPendingForDay.filter { it.parsedMealType == meal }
+                        val mealRemoteBatches = remoteBatchesForDay.filter { it.parsedMealType == meal }
+                        val activeRemoteBatches = mealRemoteBatches.filter { it.status != "done" }
+                        val totalMealPhotos = mealRemoteBatches.sumOf { it.photos.size }
                         val mealSummary = remember(mealEntries) { NutritionSummary.fromEntries(mealEntries) }
                         val expanded = meal.name !in viewModel.collapsedMeals
 
@@ -648,26 +775,46 @@ fun NutritionScreen(
                         ) {
                             MealSectionHeader(
                                 meal = meal,
+                                photoCount = totalMealPhotos,
                                 isRepeating = meal.name in viewModel.repeatingMeals,
                                 onToggleExpand = { viewModel.toggleMealCollapsed(meal) },
+                                onOpenPhotos = { activePhotoViewerMeal = meal },
                                 onAdd = { onOpenAddProduct(meal, selectedDate) },
                                 onRepeatFromYesterday = { viewModel.repeatMealFromYesterday(meal, selectedDate) }
                             )
 
                             AnimatedVisibility(visible = expanded) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    mealLocalBatches.forEach { localBatch ->
+                                        LocalUploadingBatchCard(
+                                            batch = localBatch,
+                                            onRetry = { viewModel.retryLocalUpload(context) }
+                                        )
+                                    }
+                                    activeRemoteBatches.forEach { remoteBatch ->
+                                        RemoteMealPhotoBatchCard(
+                                            batch = remoteBatch,
+                                            onOpenPhotos = { activePhotoViewerMeal = meal },
+                                            onAnswerClarification = { answer ->
+                                                viewModel.answerPhotoClarification(remoteBatch.id, answer, selectedDate, timezone)
+                                            },
+                                            onRetry = {
+                                                viewModel.retryRemotePhotoBatch(remoteBatch.id, selectedDate, timezone)
+                                            }
+                                        )
+                                    }
                                     if (mealEntries.isNotEmpty()) {
                                         MacroColumns(summary = mealSummary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                         HairlineDivider(color = colorScheme.outlineVariant)
                                     }
-                                    if (mealEntries.isEmpty()) {
+                                    if (mealEntries.isEmpty() && mealLocalBatches.isEmpty() && activeRemoteBatches.isEmpty()) {
                                         Text(
                                             text = stringResource(R.string.nutrition_meal_empty),
                                             fontSize = 14.sp,
                                             color = TextMuted,
                                             modifier = Modifier.padding(vertical = 6.dp)
                                         )
-                                    } else {
+                                    } else if (mealEntries.isNotEmpty()) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -719,6 +866,22 @@ fun NutritionScreen(
                         )
                     }
                 }
+            }
+        }
+
+        activePhotoViewerMeal?.let { meal ->
+            val mealBatches = remoteBatchesForDay.filter { it.parsedMealType == meal && it.photos.isNotEmpty() }
+            if (mealBatches.isNotEmpty()) {
+                MealPhotoViewerSheet(
+                    mealType = meal,
+                    batches = mealBatches,
+                    onToggleIncludeInPdf = { batchId, photoId, include ->
+                        viewModel.togglePhotoIncludeInPdf(batchId, photoId, include, selectedDate, timezone)
+                    },
+                    onDismiss = { activePhotoViewerMeal = null }
+                )
+            } else {
+                activePhotoViewerMeal = null
             }
         }
     }

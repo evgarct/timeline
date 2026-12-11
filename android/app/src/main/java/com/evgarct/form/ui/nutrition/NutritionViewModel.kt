@@ -10,8 +10,12 @@ import com.evgarct.form.data.cache.NutritionCache
 import com.evgarct.form.data.models.FoodEntry
 import com.evgarct.form.data.models.FoodProductSnapshot
 import com.evgarct.form.data.models.FoodQuantity
+import com.evgarct.form.data.models.LocalPendingPhotoBatch
+import com.evgarct.form.data.models.MealPhotoBatch
 import com.evgarct.form.data.models.MealType
 import com.evgarct.form.data.models.NutritionProduct
+import com.evgarct.form.ui.nutrition.capture.formatMealDateIso
+import com.evgarct.form.work.MealPhotoUploadWorker
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -27,8 +31,90 @@ class NutritionViewModel : ViewModel() {
 
     private val repository = FormApp.instance.nutritionRepository
     private val cache = FormApp.instance.nutritionCache
+    private val photoRepo = FormApp.instance.mealPhotoRepository
+    private val photoQueue = FormApp.instance.mealPhotoQueueStore
 
     val cacheState: StateFlow<Map<String, NutritionCache.DayState>> = cache.state
+    val localPendingPhotoBatches: StateFlow<List<LocalPendingPhotoBatch>> = photoQueue.pending
+
+    var remotePhotoBatchesByDate by mutableStateOf<Map<String, List<MealPhotoBatch>>>(emptyMap())
+        private set
+
+    init {
+        viewModelScope.launch {
+            MealPhotoUploadWorker.completedDates.collect { dateKey ->
+                fetchRemotePhotoBatches(dateKey)
+            }
+        }
+    }
+
+    fun refreshPhotoBatches(date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+        val dateKey = formatMealDateIso(date, timezone)
+        viewModelScope.launch { fetchRemotePhotoBatches(dateKey) }
+    }
+
+    private suspend fun fetchRemotePhotoBatches(dateKey: String) {
+        photoRepo.listBatchesForDate(dateKey).onSuccess { list ->
+            remotePhotoBatchesByDate = remotePhotoBatchesByDate + (dateKey to list)
+        }
+    }
+
+    fun answerPhotoClarification(batchId: String, answer: String, date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+        val dateKey = formatMealDateIso(date, timezone)
+        viewModelScope.launch {
+            photoRepo.answerClarification(batchId, answer).onSuccess { updated ->
+                replaceRemoteBatch(dateKey, updated)
+            }
+        }
+    }
+
+    fun retryRemotePhotoBatch(batchId: String, date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+        val dateKey = formatMealDateIso(date, timezone)
+        viewModelScope.launch {
+            photoRepo.retryBatch(batchId).onSuccess { updated ->
+                replaceRemoteBatch(dateKey, updated)
+            }
+        }
+    }
+
+    fun retryLocalUpload(context: android.content.Context) {
+        MealPhotoUploadWorker.enqueue(context.applicationContext)
+    }
+
+    fun togglePhotoIncludeInPdf(
+        batchId: String,
+        photoId: String,
+        includeInPdf: Boolean,
+        date: Date,
+        timezone: TimeZone = TimeZone.getDefault()
+    ) {
+        val dateKey = formatMealDateIso(date, timezone)
+        viewModelScope.launch {
+            photoRepo.setPhotoIncludeInPdf(batchId, photoId, includeInPdf).onSuccess { updated ->
+                replaceRemoteBatch(dateKey, updated)
+            }
+        }
+    }
+
+    fun cancelQueuedBatch(localBatch: LocalPendingPhotoBatch, date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+        val current = photoQueue.snapshot().firstOrNull { it.localId == localBatch.localId }
+        val remoteId = current?.remoteBatchId ?: localBatch.remoteBatchId
+        photoQueue.remove(localBatch.localId, deleteFiles = true)
+        if (remoteId != null) {
+            val dateKey = formatMealDateIso(date, timezone)
+            viewModelScope.launch {
+                photoRepo.deleteBatch(remoteId).onSuccess {
+                    fetchRemotePhotoBatches(dateKey)
+                }
+            }
+        }
+    }
+
+    private fun replaceRemoteBatch(dateKey: String, updated: MealPhotoBatch) {
+        val existing = remotePhotoBatchesByDate[dateKey].orEmpty()
+        val next = existing.map { if (it.id == updated.id) updated else it }
+        remotePhotoBatchesByDate = remotePhotoBatchesByDate + (dateKey to next)
+    }
 
     /** Collapsed meal-section names, kept here (not in the composable) so it survives tab switches. */
     var collapsedMeals by mutableStateOf(emptySet<String>())

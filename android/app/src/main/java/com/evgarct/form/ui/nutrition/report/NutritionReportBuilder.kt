@@ -1,5 +1,6 @@
 package com.evgarct.form.ui.nutrition.report
 
+import com.evgarct.form.FormApp
 import com.evgarct.form.data.models.DailyNutritionTotal
 import com.evgarct.form.data.models.FoodEntry
 import com.evgarct.form.data.models.MealType
@@ -7,7 +8,9 @@ import com.evgarct.form.data.models.NutritionGoals
 import com.evgarct.form.data.models.NutritionReportPayload
 import com.evgarct.form.data.models.NutritionReportSummary
 import com.evgarct.form.data.models.NutritionSummary
+import com.evgarct.form.data.models.ReportMealPhoto
 import com.evgarct.form.data.models.WeeklyNutritionSnapshot
+import com.evgarct.form.ui.nutrition.capture.formatMealDateIso
 import com.evgarct.form.data.repository.ActivityDataState
 import com.evgarct.form.data.repository.HealthConnectRepository
 import com.evgarct.form.data.repository.NutritionRepository
@@ -47,8 +50,13 @@ object NutritionReportBuilder {
             fetchWeeklyNutrition(selectedDate, entries, timezone, nutritionRepo)
         }
 
+        val mealPhotosDeferred = async {
+            fetchReportMealPhotos(selectedDate, timezone)
+        }
+
         val activity = activityDeferred.await()
         val weeklyNutrition = weeklyNutritionDeferred.await()
+        val mealPhotosByMeal = mealPhotosDeferred.await()
 
         val entriesByMeal = entries.groupBy { it.mealType }
         val summary = NutritionReportSummary.fromEntries(entries)
@@ -61,8 +69,36 @@ object NutritionReportBuilder {
             activity = activity,
             stepGoal = stepGoal,
             goals = goals,
-            weeklyNutrition = weeklyNutrition
+            weeklyNutrition = weeklyNutrition,
+            mealPhotosByMeal = mealPhotosByMeal
         )
+    }
+
+    private suspend fun fetchReportMealPhotos(
+        selectedDate: Date,
+        timezone: TimeZone
+    ): Map<MealType, List<ReportMealPhoto>> = coroutineScope {
+        val repo = runCatching { FormApp.instance.mealPhotoRepository }.getOrNull() ?: return@coroutineScope emptyMap()
+        val dateIso = formatMealDateIso(selectedDate, timezone)
+        val batches = repo.listBatchesForDate(dateIso).getOrNull().orEmpty()
+        val pdfItems = batches
+            .filter { it.status != "uploading" }
+            .flatMap { batch ->
+                batch.photos
+                    .filter { it.includeInPdf }
+                    .map { photo -> batch.parsedMealType to photo }
+            }
+            .take(16)
+
+        val downloaded = pdfItems.map { (meal, photo) ->
+            async {
+                val path = photo.thumbnailUrl.ifBlank { photo.url }
+                val bmp = if (path.isNotBlank()) repo.downloadPhotoBitmap(path) else null
+                if (bmp != null) ReportMealPhoto(mealType = meal, bitmap = bmp) else null
+            }
+        }.awaitAll().filterNotNull()
+
+        downloaded.groupBy { it.mealType }
     }
 
     private suspend fun fetchWeeklyNutrition(

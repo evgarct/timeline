@@ -21,7 +21,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       "content-type": "application/pdf",
       "content-disposition": `inline; filename="nutrition-report-${report.reportDate}.pdf"`,
       "x-content-type-options": "nosniff",
-      "cache-control": "public, max-age=86400"
+      "cache-control": "public, max-age=86400",
+      "link": `</api/nutrition/reports/${report.id}/data>; rel="alternate"; type="application/json"`
     });
     if (object.ContentLength) headers.set("content-length", String(object.ContentLength));
     return new Response(object.Body!.transformToWebStream(), { headers });

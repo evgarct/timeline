@@ -9,7 +9,9 @@ const requiredPublicTables = [
   "mcp_tokens",
   "media_assets",
   "storage_policies",
-  "agent_feedback"
+  "agent_feedback",
+  "meal_photo_batches",
+  "meal_photos"
 ];
 
 const requiredMigrations = [
@@ -17,7 +19,8 @@ const requiredMigrations = [
   1782163256374,
   1782237866247,
   1791719592344,
-  1791721246119
+  1791721246119,
+  1797017225048
 ];
 
 if (!process.env.DATABASE_URL) {

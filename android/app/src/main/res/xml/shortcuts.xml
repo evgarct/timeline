@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="food_capture"
+        android:enabled="true"
+        android:icon="@drawable/ic_trace_primary"
+        android:shortcutShortLabel="@string/food_capture_shortcut_short"
+        android:shortcutLongLabel="@string/food_capture_shortcut_long">
+        <intent
+            android:action="com.evgarct.form.ACTION_FOOD_CAPTURE"
+            android:targetPackage="com.evgarct.form"
+            android:targetClass="com.evgarct.form.MainActivity" />
+    </shortcut>
+</shortcuts>

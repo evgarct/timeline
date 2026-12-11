@@ -231,3 +231,50 @@ export const storagePolicies = pgTable("storage_policies", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 });
 
+// Ephemeral (7-day TTL) food capture batches submitted from mobile camera/gallery for async AI parsing
+// (Hermes) and inclusion in the daily trainer PDF report & agent report data.
+export const mealPhotoBatches = pgTable("meal_photo_batches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull(),
+  mealDate: text("meal_date").notNull(),
+  timezone: text("timezone").notNull(),
+  mealType: text("meal_type").notNull(),
+  note: text("note"),
+  status: text("status").default("uploading").notNull(),
+  clarificationQuestion: text("clarification_question"),
+  clarificationOptions: jsonb("clarification_options").$type<string[]>(),
+  clarificationAnswer: text("clarification_answer"),
+  errorMessage: text("error_message"),
+  linkedEntryIds: jsonb("linked_entry_ids").$type<string[]>().default([]).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  uniqueIndex("meal_photo_batches_user_id_id_idx").on(table.userId, table.id),
+  index("meal_photo_batches_user_date_idx").on(table.userId, table.mealDate),
+  index("meal_photo_batches_user_status_created_idx").on(table.userId, table.status, table.createdAt)
+]);
+
+export const mealPhotos = pgTable("meal_photos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull(),
+  batchId: uuid("batch_id").notNull().references(() => mealPhotoBatches.id, { onDelete: "cascade" }),
+  objectKey: text("object_key").notNull().unique(),
+  thumbnailObjectKey: text("thumbnail_object_key").unique(),
+  mimeType: text("mime_type").default("image/jpeg").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  thumbnailSizeBytes: integer("thumbnail_size_bytes"),
+  width: integer("width"),
+  height: integer("height"),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  role: text("role").default("dish").notNull(),
+  includeInPdf: boolean("include_in_pdf").default(true).notNull(),
+  detectedBarcode: text("detected_barcode"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  uniqueIndex("meal_photos_user_id_id_idx").on(table.userId, table.id),
+  index("meal_photos_batch_sort_idx").on(table.batchId, table.sortOrder)
+]);
+
+
