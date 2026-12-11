@@ -1,5 +1,6 @@
 package com.evgarct.form.data.models
 
+import android.graphics.Bitmap
 import com.evgarct.form.data.repository.ActivityDataState
 import java.util.Date
 
@@ -75,6 +76,12 @@ data class WeeklyNutritionSnapshot(
         get() = if (loggedSummaries.isEmpty()) 0.0 else loggedSummaries.sumOf { it.carbohydrates } / loggedSummaries.size
 }
 
+data class ReportMealPhoto(
+    val mealType: MealType,
+    val bitmap: Bitmap,
+    val capturedLabel: String? = null
+)
+
 data class NutritionReportPayload(
     val date: Date,
     val entries: List<FoodEntry>,
@@ -83,7 +90,8 @@ data class NutritionReportPayload(
     val activity: ActivityDataState.Value?,
     val stepGoal: Int,
     val goals: NutritionGoals,
-    val weeklyNutrition: WeeklyNutritionSnapshot?
+    val weeklyNutrition: WeeklyNutritionSnapshot?,
+    val mealPhotosByMeal: Map<MealType, List<ReportMealPhoto>> = emptyMap()
 ) {
     fun entries(meal: MealType): List<FoodEntry> = entriesByMeal[meal] ?: emptyList()
 

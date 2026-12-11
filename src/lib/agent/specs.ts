@@ -4,6 +4,7 @@ import { agentUploadLinkSchema } from "@/domain/media";
 import { feedbackCategorySchema, feedbackInputSchema, feedbackStatusSchema } from "@/domain/feedback";
 import { exerciseInputSchema, movementPatterns, setInputSchema } from "@/domain/exercises";
 import { templatePatchSchema, workoutTemplateInputSchema } from "@/domain/workout-templates";
+import { MEAL_DATE_PATTERN, agentUpdateMealPhotoBatchSchema, mealPhotoBatchStatusSchema } from "@/domain/meal-photos";
 
 // The photo tool keeps its old input: only a file name (the InBody variant is its own tool).
 const photoUploadInputSchema = agentUploadLinkSchema.omit({ kind: true });
@@ -72,7 +73,10 @@ const meta: Record<string, Pick<ToolSpec, "annotations" | "rest">> = {
   get_inbody_original: { annotations: readOnly, rest: { method: "GET", path: "/api/body/inbody/{eventId}/original" } },
   send_feedback: { annotations: {}, rest: { method: "POST", path: "/api/feedback" } },
   list_feedback: { annotations: readOnly, rest: { method: "GET", path: "/api/feedback", query: ["status", "category", "tool", "limit"] } },
-  update_feedback: { annotations: { ...idempotent }, rest: { method: "PUT", path: "/api/feedback/{id}" } }
+  update_feedback: { annotations: { ...idempotent }, rest: { method: "PUT", path: "/api/feedback/{id}" } },
+  list_meal_photo_batches: { annotations: readOnly, rest: { method: "GET", path: "/api/nutrition/photo-batches", query: ["date", "status", "limit"] } },
+  claim_meal_photo_batch: { annotations: { ...idempotent } },
+  update_meal_photo_batch: { annotations: { ...idempotent } }
 };
 
 function spec<Shape extends z.ZodRawShape>(definition: Omit<ToolSpec<Shape>, "annotations" | "rest">): ToolSpec<Shape> {
@@ -334,6 +338,30 @@ export const specs = {
       status: feedbackStatusSchema.optional(),
       resolution: z.string().trim().max(1000).optional()
     })
+  }),
+  list_meal_photo_batches: spec({
+    name: "list_meal_photo_batches",
+    title: "List captured meal photo batches",
+    description: "List non-expired (7-day) meal photo batches sent from the mobile Food Capture camera or gallery for AI parsing. Filter by status (e.g. queued, needs_clarification, parsing, done, failed) and/or mealDate (YYYY-MM-DD). Returns batch IDs, mealDate, timezone, mealType, optional user note, clarification Q&A, detected barcodes, and temporary download URLs for every photo so you can inspect the dish, package, nutrition label, and barcode.",
+    input: z.object({
+      status: mealPhotoBatchStatusSchema.optional().describe("Filter by batch status, e.g. queued"),
+      date: z.string().regex(MEAL_DATE_PATTERN).optional().describe("Filter by local meal date YYYY-MM-DD"),
+      limit: z.number().int().min(1).max(50).default(20)
+    })
+  }),
+  claim_meal_photo_batch: spec({
+    name: "claim_meal_photo_batch",
+    title: "Claim a queued meal photo batch",
+    description: "Atomically transition a queued meal photo batch to parsing so another background worker does not double-process it. Call this right before inspecting the photos and logging food entries.",
+    input: z.object({
+      batchId: z.string().uuid()
+    })
+  }),
+  update_meal_photo_batch: spec({
+    name: "update_meal_photo_batch",
+    title: "Update a meal photo batch after parsing",
+    description: "Record the outcome of parsing a meal photo batch: mark done with linkedEntryIds and per-photo role tags (dish/package included in the coach PDF; label/barcode excluded by default), ask the user a short clarification question with 1-tap options (needs_clarification), or mark failed with errorMessage.",
+    input: agentUpdateMealPhotoBatchSchema
   })
 } as const;
 

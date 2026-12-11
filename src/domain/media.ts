@@ -108,3 +108,8 @@ export function nutritionReportObjectKeys(userId: string, reportId: string) {
   const base = `users/${userNamespace(userId)}/nutrition-reports/${reportId}`;
   return { pdfObjectKey: `${base}/report.pdf`, ogImageObjectKey: `${base}/og.jpg` };
 }
+
+export function mealPhotoObjectKeys(userId: string, batchId: string, photoId: string) {
+  const base = `users/${userNamespace(userId)}/meal-photos/${batchId}/${photoId}`;
+  return { objectKey: `${base}.jpg`, thumbnailObjectKey: `${base}_thumb.jpg` };
+}

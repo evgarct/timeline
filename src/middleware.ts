@@ -19,6 +19,13 @@ export function middleware(request: NextRequest) {
   const userAgent = request.headers.get("user-agent") ?? "";
   if (PREVIEW_BOT_USER_AGENT_PATTERN.test(userAgent)) return NextResponse.next();
 
+  const accept = request.headers.get("accept") ?? "";
+  const wantsJson = request.nextUrl.searchParams.get("format") === "json"
+    || (accept.includes("application/json") && !accept.includes("text/html"));
+  if (wantsJson) {
+    return NextResponse.redirect(new URL(`/api/nutrition/reports/${match[1]}/data`, request.url));
+  }
+
   return NextResponse.redirect(new URL(`/api/nutrition/reports/${match[1]}/pdf`, request.url));
 }
 

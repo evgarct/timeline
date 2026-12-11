@@ -65,6 +65,11 @@ import { isTaskCompleted, latestEvent } from "@/domain/timeline";
 import { resolveMcpUser } from "@/data/repository";
 import { listDailyActivity } from "@/data/daily-activity-repository";
 import { createFeedback, listFeedback, updateFeedback } from "@/data/feedback-repository";
+import {
+  agentUpdateMealPhotoBatch,
+  claimMealPhotoBatch,
+  listMealPhotoBatches
+} from "@/data/meal-photo-repository";
 import { AgentUploadError, createAgentUploadLink } from "@/data/agent-upload";
 import type { Feedback } from "@/domain/feedback";
 import { parseRange, parseRangeInTimezone } from "@/lib/agent/range";
@@ -975,6 +980,62 @@ export function createTimelineMcpServer(userId: string, context: McpRequestConte
     const updated = await updateFeedback(userId, id, { status, resolution });
     if (!updated) return fail("feedback_not_found");
     return result("Feedback updated", updated.summary, updated, [], { id: updated.id, text: feedbackText(updated) });
+  });
+
+  registerSpec(server, specs.list_meal_photo_batches, async ({ status, date, limit }) => {
+    const batches = await listMealPhotoBatches(userId, { status, date, limit });
+    const enriched = await Promise.all(batches.map(async (batch) => ({
+      id: batch.id,
+      mealDate: batch.mealDate,
+      timezone: batch.timezone,
+      mealType: batch.mealType,
+      status: batch.status,
+      note: batch.note,
+      clarificationQuestion: batch.clarificationQuestion,
+      clarificationOptions: batch.clarificationOptions ?? [],
+      clarificationAnswer: batch.clarificationAnswer,
+      errorMessage: batch.errorMessage,
+      linkedEntryIds: batch.linkedEntryIds ?? [],
+      expiresAt: batch.expiresAt.toISOString(),
+      createdAt: batch.createdAt.toISOString(),
+      photos: await Promise.all(batch.photos.map(async (photo) => ({
+        id: photo.id,
+        sortOrder: photo.sortOrder,
+        role: photo.role,
+        includeInPdf: photo.includeInPdf,
+        detectedBarcode: photo.detectedBarcode,
+        url: isR2Configured ? await createDownloadUrl(photo.objectKey) : null,
+        thumbnailUrl: isR2Configured && photo.thumbnailObjectKey
+          ? await createDownloadUrl(photo.thumbnailObjectKey)
+          : null
+      })))
+    })));
+    const summary = `${enriched.length} meal photo batches`;
+    return result("Meal photo batches", summary, { batches: enriched }, [], { withData: true });
+  });
+
+  registerSpec(server, specs.claim_meal_photo_batch, async ({ batchId }) => {
+    const claimed = await claimMealPhotoBatch(userId, batchId);
+    if (!claimed) return fail("batch_not_claimable: batch does not exist, expired, or is not in queued status");
+    return result("Meal photo batch claimed", `Claimed batch ${claimed.id} (${claimed.mealDate} ${claimed.mealType})`, {
+      id: claimed.id,
+      status: claimed.status,
+      mealDate: claimed.mealDate,
+      mealType: claimed.mealType,
+      photoCount: claimed.photos.length
+    }, [], { id: claimed.id, withData: true });
+  });
+
+  registerSpec(server, specs.update_meal_photo_batch, async (input) => {
+    const updated = await agentUpdateMealPhotoBatch(userId, input);
+    if (!updated) return fail("batch_not_found");
+    return result("Meal photo batch updated", `Updated batch ${updated.id} to ${updated.status}`, {
+      id: updated.id,
+      status: updated.status,
+      linkedEntryIds: updated.linkedEntryIds,
+      clarificationQuestion: updated.clarificationQuestion,
+      photos: updated.photos.map((p) => ({ id: p.id, role: p.role, includeInPdf: p.includeInPdf }))
+    }, [], { id: updated.id, withData: true });
   });
 
   return server;

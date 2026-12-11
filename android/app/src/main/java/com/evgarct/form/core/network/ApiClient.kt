@@ -89,6 +89,37 @@ class ApiClient(
         executeRequest(request)
     }
 
+    suspend fun patchJson(path: String, jsonBody: String): String = withContext(Dispatchers.IO) {
+        val url = baseUrl.trimEnd('/') + "/" + path.trimStart('/')
+        val body = jsonBody.toRequestBody(jsonMediaType)
+        val request = Request.Builder()
+            .url(url)
+            .patch(body)
+            .build()
+
+        executeRequest(request)
+    }
+
+    /** Direct PUT upload to a presigned R2 URL (uses a cookieless client so session cookies are never leaked). */
+    private val externalClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun putBytesExternal(url: String, bytes: ByteArray, contentType: String): Unit = withContext(Dispatchers.IO) {
+        val body = bytes.toRequestBody(contentType.toMediaType())
+        val request = Request.Builder()
+            .url(url)
+            .put(body)
+            .build()
+        externalClient.newCall(request).execute().use { res ->
+            if (!res.isSuccessful) {
+                throw ApiException(res.code, res.body?.string() ?: "Upload failed")
+            }
+        }
+    }
+
     suspend fun delete(path: String): String = withContext(Dispatchers.IO) {
         val url = baseUrl.trimEnd('/') + "/" + path.trimStart('/')
         val request = Request.Builder()

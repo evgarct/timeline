@@ -17,12 +17,15 @@ import com.evgarct.form.data.repository.ActivityRepository
 import com.evgarct.form.data.repository.AuthRepository
 import com.evgarct.form.data.repository.BodyCompositionRepository
 import com.evgarct.form.data.repository.HealthConnectRepository
+import com.evgarct.form.data.repository.MealPhotoRepository
 import com.evgarct.form.data.repository.NutritionRepository
 import com.evgarct.form.data.repository.TimelineRepository
 import com.evgarct.form.data.repository.WorkoutRepository
+import com.evgarct.form.data.nutrition.MealPhotoQueueStore
 import com.evgarct.form.data.workout.WorkoutDraftStore
 import com.evgarct.form.work.WorkoutSyncWorker
 import com.evgarct.form.work.ActivitySyncWorker
+import com.evgarct.form.work.MealPhotoUploadWorker
 import com.evgarct.form.work.NutritionSyncWorker
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -51,6 +54,10 @@ class FormApp : Application() {
         private set
     lateinit var workoutRepository: WorkoutRepository
         private set
+    lateinit var mealPhotoQueueStore: MealPhotoQueueStore
+        private set
+    lateinit var mealPhotoRepository: MealPhotoRepository
+        private set
 
     val nutritionCache: NutritionCache by lazy { NutritionCache(nutritionRepository, appPreferences) }
     val activityCache: ActivityCache by lazy { ActivityCache(healthConnectRepository, appPreferences) }
@@ -70,11 +77,14 @@ class FormApp : Application() {
         nutritionRepository = NutritionRepository(apiClient, healthConnectRepository, appPreferences)
         activityRepository = ActivityRepository(apiClient)
         workoutRepository = WorkoutRepository(apiClient, WorkoutDraftStore(this))
+        mealPhotoQueueStore = MealPhotoQueueStore(this)
+        mealPhotoRepository = MealPhotoRepository(apiClient)
 
         scheduleActivitySync()
         scheduleNutritionSync()
         // A workout finished offline (or before a crash) is uploaded as soon as a connection exists.
         if (workoutRepository.draftStore.pending().isNotEmpty()) WorkoutSyncWorker.enqueue(this)
+        if (mealPhotoQueueStore.snapshot().isNotEmpty()) MealPhotoUploadWorker.enqueue(this)
     }
 
     private fun scheduleActivitySync() {

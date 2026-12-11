@@ -1,5 +1,7 @@
 package com.evgarct.form.ui.shell
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,17 +22,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.evgarct.form.FormApp
 import com.evgarct.form.R
 import com.evgarct.form.data.models.FoodEntry
+import com.evgarct.form.data.models.LocalPendingPhotoBatch
 import com.evgarct.form.data.models.MealType
 import com.evgarct.form.data.models.NutrientValue
 import com.evgarct.form.data.models.NutritionProduct
@@ -45,6 +50,9 @@ import com.evgarct.form.ui.nutrition.NutritionGoalsSheet
 import com.evgarct.form.ui.nutrition.NutritionScreen
 import com.evgarct.form.ui.nutrition.ProductSearchSheet
 import com.evgarct.form.ui.nutrition.QuantityEditorSheet
+import com.evgarct.form.ui.nutrition.capture.FoodCaptureScreen
+import com.evgarct.form.ui.nutrition.capture.captureMealLabelRes
+import com.evgarct.form.ui.nutrition.capture.defaultMealForNow
 import com.evgarct.form.ui.settings.SettingsSheet
 import com.evgarct.form.data.models.TimelineEvent
 import com.evgarct.form.ui.timeline.InBodyDetailSheet
@@ -58,11 +66,41 @@ import java.util.Date
 
 enum class AppTab { TODAY, ACTIVITY, NUTRITION, WORKOUT, TIMELINE, EXPORT }
 
+data class LaunchCaptureRequest(
+    val id: String,
+    val sharedUris: List<Uri> = emptyList(),
+    val finishAfterSubmit: Boolean = false
+)
+
 @Composable
 fun RootScreen(
+    launchCaptureRequest: LaunchCaptureRequest? = null,
+    onConsumeCaptureRequest: () -> Unit = {},
+    onFinishActivity: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(AppTab.TODAY) }
+
+    // Food Capture camera mode state (full-screen overlay above bottom bar)
+    data class ActiveFoodCapture(
+        val initialDate: Date = Date(),
+        val sharedUris: List<Uri> = emptyList(),
+        val finishAfterSubmit: Boolean = false
+    )
+    var activeFoodCapture by remember { mutableStateOf<ActiveFoodCapture?>(null) }
+    var lastQueuedBatch by remember { mutableStateOf<LocalPendingPhotoBatch?>(null) }
+
+    LaunchedEffect(launchCaptureRequest?.id) {
+        if (launchCaptureRequest != null) {
+            activeFoodCapture = ActiveFoodCapture(
+                initialDate = Date(),
+                sharedUris = launchCaptureRequest.sharedUris,
+                finishAfterSubmit = launchCaptureRequest.finishAfterSubmit
+            )
+            onConsumeCaptureRequest()
+        }
+    }
 
     // Navigation Sheets
     var showSettings by remember { mutableStateOf(false) }
@@ -164,7 +202,12 @@ fun RootScreen(
                         onOpenNutrientsSheet = { activeNutrientsList = it },
                         onOpenGoalsEditor = { showGoalsEditor = true },
                         onOpenAddProduct = { meal, d -> activeAddProduct = AddProductState(meal, d) },
-                        onOpenEntryEditor = { activeEntryEditor = it }
+                        onOpenEntryEditor = { activeEntryEditor = it },
+                        onOpenFoodCapture = { date ->
+                            activeFoodCapture = ActiveFoodCapture(initialDate = date, finishAfterSubmit = false)
+                        },
+                        lastQueuedBatch = lastQueuedBatch,
+                        onClearLastQueuedBatch = { lastQueuedBatch = null }
                     )
                 }
                 AppTab.WORKOUT -> {
@@ -321,5 +364,33 @@ fun RootScreen(
                 )
             }
         }
+    }
+
+    // Full-screen Food Capture overlay sits ABOVE the Scaffold bottom bar
+    activeFoodCapture?.let { captureState ->
+        FoodCaptureScreen(
+            initialDate = captureState.initialDate,
+            initialMeal = defaultMealForNow(),
+            initialSharedUris = captureState.sharedUris,
+            onClose = {
+                activeFoodCapture = null
+                if (captureState.finishAfterSubmit) onFinishActivity()
+            },
+            onSubmitted = { batch ->
+                activeFoodCapture = null
+                if (captureState.finishAfterSubmit) {
+                    val mealLabel = context.getString(captureMealLabelRes(batch.parsedMealType))
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.food_capture_queued_toast, batch.photos.size, mealLabel),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    onFinishActivity()
+                } else {
+                    lastQueuedBatch = batch
+                    selectedTab = AppTab.NUTRITION
+                }
+            }
+        )
     }
 }

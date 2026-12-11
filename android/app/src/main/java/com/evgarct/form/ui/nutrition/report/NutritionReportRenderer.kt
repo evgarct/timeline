@@ -56,6 +56,15 @@ object NutritionReportRenderer {
         drawDetailPage(context, detailPage.canvas, payload, detailHeight, locale, res)
         document.finishPage(detailPage)
 
+        // Page 3: Meal Photos Gallery (optional, rendered when includeInPdf photos exist)
+        if (payload.mealPhotosByMeal.values.any { it.isNotEmpty() }) {
+            val galleryHeight = calculateMealPhotosPageHeight(payload)
+            val galleryInfo = PdfDocument.PageInfo.Builder(1600, galleryHeight, 3).create()
+            val galleryPage = document.startPage(galleryInfo)
+            drawMealPhotosPage(context, galleryPage.canvas, payload, locale, res)
+            document.finishPage(galleryPage)
+        }
+
         val output = ByteArrayOutputStream()
         document.writeTo(output)
         document.close()
@@ -1043,6 +1052,107 @@ object NutritionReportRenderer {
         val drawable = ContextCompat.getDrawable(context, R.drawable.ic_trace_primary) ?: return
         drawable.setBounds(x.toInt(), y.toInt(), x.toInt() + size, y.toInt() + size)
         drawable.draw(canvas)
+    }
+
+    private fun calculateMealPhotosPageHeight(payload: NutritionReportPayload): Int {
+        var height = 220f // top header + margin
+        val cellH = 380f
+        val gap = 28f
+        for (meal in MealType.entries) {
+            val photos = payload.mealPhotosByMeal[meal].orEmpty()
+            if (photos.isEmpty()) continue
+            val rows = (photos.size + 2) / 3
+            height += 68f + rows * cellH + (rows - 1).coerceAtLeast(0) * gap + 48f
+        }
+        return height.toInt().coerceAtLeast(900)
+    }
+
+    private fun drawMealPhotosPage(
+        context: Context,
+        canvas: Canvas,
+        payload: NutritionReportPayload,
+        locale: Locale,
+        res: Resources
+    ) {
+        canvas.drawColor(COLOR_PAPER)
+        val margin = 72f
+        val contentWidth = 1600f - margin * 2f
+
+        drawBrandMark(context, canvas, margin, 56f, 52)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ACCENT
+            textSize = 24f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.08f
+        }
+        canvas.drawText(res.getString(R.string.food_capture_report_gallery_title), margin + 72f, 92f, titlePaint)
+
+        val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_MUTED
+            textSize = 24f
+            typeface = Typeface.SERIF
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText(formatCoverDate(payload.date, locale), 1600f - margin, 92f, datePaint)
+
+        val dividerPaint = Paint().apply { color = COLOR_TRACK; strokeWidth = 2f }
+        canvas.drawLine(margin, 134f, 1600f - margin, 134f, dividerPaint)
+
+        val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 32f
+            typeface = Typeface.SERIF
+        }
+
+        val cols = 3
+        val gap = 28f
+        val cellW = (contentWidth - gap * (cols - 1)) / cols
+        val cellH = 380f
+        var curY = 192f
+
+        for (meal in MealType.entries) {
+            val photos = payload.mealPhotosByMeal[meal].orEmpty()
+            if (photos.isEmpty()) continue
+
+            val mealResId = when (meal) {
+                MealType.BREAKFAST -> R.string.nutrition_meal_breakfast
+                MealType.LUNCH -> R.string.nutrition_meal_lunch
+                MealType.DINNER -> R.string.nutrition_meal_dinner
+                MealType.SNACK -> R.string.nutrition_meal_snack
+            }
+            canvas.drawText(res.getString(mealResId), margin, curY, sectionPaint)
+            curY += 28f
+
+            photos.forEachIndexed { idx, item ->
+                val col = idx % cols
+                val row = idx / cols
+                val left = margin + col * (cellW + gap)
+                val top = curY + row * (cellH + gap)
+                val dest = RectF(left, top, left + cellW, top + cellH)
+                drawCenterCroppedBitmap(canvas, item.bitmap, dest, 24f)
+            }
+
+            val rows = (photos.size + cols - 1) / cols
+            curY += rows * cellH + (rows - 1).coerceAtLeast(0) * gap + 64f
+        }
+    }
+
+    private fun drawCenterCroppedBitmap(canvas: Canvas, bitmap: Bitmap, dest: RectF, radius: Float) {
+        canvas.save()
+        val clipPath = Path().apply { addRoundRect(dest, radius, radius, Path.Direction.CW) }
+        canvas.clipPath(clipPath)
+
+        val srcW = bitmap.width.toFloat()
+        val srcH = bitmap.height.toFloat()
+        val scale = maxOf(dest.width() / srcW, dest.height() / srcH)
+        val drawnW = srcW * scale
+        val drawnH = srcH * scale
+        val dx = dest.left + (dest.width() - drawnW) / 2f
+        val dy = dest.top + (dest.height() - drawnH) / 2f
+        val drawRect = RectF(dx, dy, dx + drawnW, dy + drawnH)
+        canvas.drawBitmap(bitmap, null, drawRect, Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
     }
 
     private fun formatCoverDate(date: Date, locale: Locale): String {
