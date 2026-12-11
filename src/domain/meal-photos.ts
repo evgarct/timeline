@@ -26,33 +26,33 @@ export type MealPhotoRole = z.infer<typeof mealPhotoRoleSchema>;
 
 export const createMealPhotoItemSchema = z.object({
   sizeBytes: z.number().int().positive().max(MAX_MEAL_PHOTO_BYTES),
-  thumbnailSizeBytes: z.number().int().positive().max(MAX_MEAL_PHOTO_BYTES).optional(),
-  width: z.number().int().positive().max(12_000).optional(),
-  height: z.number().int().positive().max(12_000).optional(),
-  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]).default("image/jpeg"),
-  detectedBarcode: z.string().trim().min(4).max(64).optional()
+  thumbnailSizeBytes: z.number().int().positive().max(MAX_MEAL_PHOTO_BYTES).nullish().transform((v) => v ?? undefined),
+  width: z.number().int().positive().max(12_000).nullish().transform((v) => v ?? undefined),
+  height: z.number().int().positive().max(12_000).nullish().transform((v) => v ?? undefined),
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]).nullish().transform((v) => v ?? "image/jpeg"),
+  detectedBarcode: z.string().trim().min(4).max(64).nullish().transform((v) => v ?? undefined)
 });
 
 export const createMealPhotoBatchSchema = z.object({
   mealDate: z.string().regex(MEAL_DATE_PATTERN, "Expected YYYY-MM-DD"),
   timezone: z.string().min(1).max(100),
   mealType: mealTypeSchema,
-  note: z.string().trim().max(1000).optional(),
+  note: z.string().trim().max(1000).nullish().transform((v) => v || undefined),
   photos: z.array(createMealPhotoItemSchema).min(1).max(MAX_MEAL_PHOTOS_PER_BATCH)
 });
 
-// Omitted fields must keep their stored values (no .default() on PATCH inputs).
+// Omitted or null fields must keep their stored values (no .default() on PATCH inputs).
 export const patchMealPhotoBatchSchema = z.object({
-  mealDate: z.string().regex(MEAL_DATE_PATTERN).optional(),
-  mealType: mealTypeSchema.optional(),
+  mealDate: z.string().regex(MEAL_DATE_PATTERN).nullish().transform((v) => v ?? undefined),
+  mealType: mealTypeSchema.nullish().transform((v) => v ?? undefined),
   note: z.string().trim().max(1000).nullable().optional(),
-  clarificationAnswer: z.string().trim().min(1).max(1000).optional(),
-  action: z.enum(["retry", "complete"]).optional(),
+  clarificationAnswer: z.string().trim().min(1).max(1000).nullish().transform((v) => v ?? undefined),
+  action: z.enum(["retry", "complete"]).nullish().transform((v) => v ?? undefined),
   photoUpdates: z.array(z.object({
     photoId: z.string().uuid(),
-    role: mealPhotoRoleSchema.optional(),
-    includeInPdf: z.boolean().optional()
-  })).max(MAX_MEAL_PHOTOS_PER_BATCH).optional()
+    role: mealPhotoRoleSchema.nullish().transform((v) => v ?? undefined),
+    includeInPdf: z.boolean().nullish().transform((v) => v ?? undefined)
+  })).max(MAX_MEAL_PHOTOS_PER_BATCH).nullish().transform((v) => v ?? undefined)
 });
 
 export const agentUpdateMealPhotoBatchSchema = z.object({

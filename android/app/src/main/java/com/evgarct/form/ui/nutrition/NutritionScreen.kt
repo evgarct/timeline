@@ -788,7 +788,8 @@ fun NutritionScreen(
                                     mealLocalBatches.forEach { localBatch ->
                                         LocalUploadingBatchCard(
                                             batch = localBatch,
-                                            onRetry = { viewModel.retryLocalUpload(context) }
+                                            onRetry = { viewModel.retryLocalUpload(context) },
+                                            onDelete = { viewModel.cancelQueuedBatch(localBatch, selectedDate, timezone) }
                                         )
                                     }
                                     activeRemoteBatches.forEach { remoteBatch ->
