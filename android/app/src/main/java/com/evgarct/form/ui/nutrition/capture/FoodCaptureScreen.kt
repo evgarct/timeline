@@ -719,6 +719,7 @@ fun FoodCaptureScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDiscardDialog = false
+                    shots.forEach { it.previewFile.delete() }
                     onClose()
                 }) {
                     Text(stringResource(R.string.food_capture_discard_confirm), color = colorScheme.error)

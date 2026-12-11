@@ -184,4 +184,50 @@ describe("meal photo batches REST, 7-day TTL, report access & MCP tools", () => 
     expect(photoRes.status).toBe(200);
     expect(photoRes.headers.get("content-type")).toBe("image/jpeg");
   });
+
+  it("deletes expired >7d meal photo batches in the daily /api/uploads/cleanup cron without touching fresh ones", async () => {
+    const { repo, deleteObjects } = await setupMocks();
+    process.env.CRON_SECRET = "test-cron-secret";
+
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    const expiredBatch = await repo.createMealPhotoBatch({
+      userId: "user-1",
+      mealDate: "2026-12-03",
+      timezone: "Europe/Prague",
+      mealType: "breakfast",
+      photos: [{ sizeBytes: 50_000, mimeType: "image/jpeg" }],
+      now: eightDaysAgo
+    });
+    const freshBatch = await repo.createMealPhotoBatch({
+      userId: "user-1",
+      mealDate: "2026-12-11",
+      timezone: "Europe/Prague",
+      mealType: "lunch",
+      photos: [{ sizeBytes: 60_000, mimeType: "image/jpeg" }]
+    });
+
+    vi.doMock("@/data/media-repository", () => ({
+      listCleanupMedia: vi.fn(async () => []),
+      deleteMediaAssetRows: vi.fn(async () => undefined)
+    }));
+    vi.doMock("@/data/nutrition-report-repository", () => ({
+      listExpiredNutritionReports: vi.fn(async () => []),
+      deleteNutritionReportRows: vi.fn(async () => undefined)
+    }));
+
+    const cleanupRoute = await import("../../uploads/cleanup/route");
+    const res = await cleanupRoute.GET(new Request("https://form.test/api/uploads/cleanup", {
+      headers: { authorization: "Bearer test-cron-secret" }
+    }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.mealPhotoBatchesScanned).toBe(1);
+    expect(body.mealPhotoBatchesDeleted).toBe(1);
+    expect(body.mealPhotoObjectsDeleted).toBe(2);
+    expect(deleteObjects).toHaveBeenCalledTimes(1);
+    expect(deleteObjects.mock.calls[0]?.[0]?.[0]).toMatch(/^meal-photos\//);
+
+    expect(await repo.getMealPhotoBatch("user-1", expiredBatch.id)).toBeNull();
+    expect(await repo.getMealPhotoBatch("user-1", freshBatch.id)).not.toBeNull();
+  });
 });

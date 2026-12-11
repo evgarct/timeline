@@ -447,6 +447,51 @@ export async function deleteMealPhotoBatch(userId: string, batchId: string): Pro
   return { deleted: true, objectKeys };
 }
 
+export async function listExpiredMealPhotoBatches(now = new Date(), limit = 100): Promise<MealPhotoBatchWithPhotos[]> {
+  if (useMemory) {
+    const expired = memoryBatches
+      .filter((b) => b.expiresAt <= now)
+      .slice(0, limit);
+    const ids = new Set(expired.map((b) => b.id));
+    const photos = memoryPhotos.filter((p) => ids.has(p.batchId));
+    return attachPhotos(expired, photos);
+  }
+  if (!database) return [];
+  const db = database;
+  const expired = await db.select().from(mealPhotoBatches)
+    .where(lte(mealPhotoBatches.expiresAt, now))
+    .limit(limit);
+  if (!expired.length) return [];
+  const batchIds = expired.map((b) => b.id);
+  const photos = await db.select().from(mealPhotos)
+    .where(inArray(mealPhotos.batchId, batchIds))
+    .orderBy(asc(mealPhotos.sortOrder));
+  return attachPhotos(expired, photos);
+}
+
+export async function deleteMealPhotoBatchRows(batchIds: string[]): Promise<number> {
+  if (!batchIds.length) return 0;
+  if (useMemory) {
+    const idSet = new Set(batchIds);
+    for (let i = memoryPhotos.length - 1; i >= 0; i--) {
+      if (idSet.has(memoryPhotos[i].batchId)) memoryPhotos.splice(i, 1);
+    }
+    let removed = 0;
+    for (let i = memoryBatches.length - 1; i >= 0; i--) {
+      if (idSet.has(memoryBatches[i].id)) {
+        memoryBatches.splice(i, 1);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+  const db = requireDatabase();
+  const deleted = await db.delete(mealPhotoBatches)
+    .where(inArray(mealPhotoBatches.id, batchIds))
+    .returning({ id: mealPhotoBatches.id });
+  return deleted.length;
+}
+
 export async function purgeExpiredMealPhotos(now = new Date()): Promise<{ deletedBatches: number; objectKeys: string[] }> {
   if (useMemory) {
     const expiredIds = new Set(memoryBatches.filter((b) => b.expiresAt <= now).map((b) => b.id));

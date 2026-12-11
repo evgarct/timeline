@@ -84,6 +84,7 @@ class FormApp : Application() {
         scheduleNutritionSync()
         // A workout finished offline (or before a crash) is uploaded as soon as a connection exists.
         if (workoutRepository.draftStore.pending().isNotEmpty()) WorkoutSyncWorker.enqueue(this)
+        mealPhotoQueueStore.cleanupStaleLocalFiles()
         if (mealPhotoQueueStore.snapshot().isNotEmpty()) MealPhotoUploadWorker.enqueue(this)
     }
 
