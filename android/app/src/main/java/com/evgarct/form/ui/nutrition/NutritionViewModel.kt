@@ -53,9 +53,39 @@ class NutritionViewModel : ViewModel() {
         viewModelScope.launch { fetchRemotePhotoBatches(dateKey) }
     }
 
+    /**
+     * Polls remote photo batches while any batch is uploading/queued/parsing and forces
+     * a nutrition-journal refresh the moment any batch finishes or changes linked entries.
+     */
+    suspend fun pollPendingPhotoBatches(date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+        val dateKey = formatMealDateIso(date, timezone)
+        val previous = remotePhotoBatchesByDate[dateKey].orEmpty().associateBy { it.id }
+        photoRepo.listBatchesForDate(dateKey).onSuccess { latest ->
+            remotePhotoBatchesByDate = remotePhotoBatchesByDate + (dateKey to latest)
+            val entriesMayHaveChanged = latest.any { batch ->
+                val prev = previous[batch.id]
+                (prev != null && prev.status != batch.status && batch.status == "done") ||
+                    (prev != null && prev.linkedEntryIds != batch.linkedEntryIds) ||
+                    (prev == null && batch.status == "done")
+            }
+            if (entriesMayHaveChanged) {
+                cache.refresh(date, timezone, force = true)
+            }
+        }
+    }
+
     private suspend fun fetchRemotePhotoBatches(dateKey: String) {
         photoRepo.listBatchesForDate(dateKey).onSuccess { list ->
             remotePhotoBatchesByDate = remotePhotoBatchesByDate + (dateKey to list)
+        }
+    }
+
+    fun deleteRemotePhotoBatch(batchId: String, date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+        val dateKey = formatMealDateIso(date, timezone)
+        viewModelScope.launch {
+            photoRepo.deleteBatch(batchId).onSuccess {
+                fetchRemotePhotoBatches(dateKey)
+            }
         }
     }
 
