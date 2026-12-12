@@ -586,10 +586,21 @@ fun NutritionScreen(
     val pendingBatchCount = remember(localPendingForDay, remoteBatchesForDay) {
         localPendingForDay.size + remoteBatchesForDay.count { it.isPending }
     }
+    val hasProcessingBatches = remember(localPendingForDay, remoteBatchesForDay) {
+        localPendingForDay.any { it.errorMessage == null } || remoteBatchesForDay.any { it.isProcessing }
+    }
 
     LaunchedEffect(selectedDate) {
         viewModel.refresh(selectedDate, timezone)
         viewModel.refreshPhotoBatches(selectedDate, timezone)
+    }
+
+    LaunchedEffect(selectedDateIso, hasProcessingBatches) {
+        if (!hasProcessingBatches) return@LaunchedEffect
+        while (true) {
+            delay(6_000)
+            viewModel.pollPendingPhotoBatches(selectedDate, timezone)
+        }
     }
 
     LaunchedEffect(lastQueuedBatch?.localId) {
@@ -801,6 +812,9 @@ fun NutritionScreen(
                                             },
                                             onRetry = {
                                                 viewModel.retryRemotePhotoBatch(remoteBatch.id, selectedDate, timezone)
+                                            },
+                                            onDelete = {
+                                                viewModel.deleteRemotePhotoBatch(remoteBatch.id, selectedDate, timezone)
                                             }
                                         )
                                     }

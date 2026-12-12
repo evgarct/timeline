@@ -42,6 +42,9 @@ data class MealPhotoBatch(
 
     val isPending: Boolean
         get() = status in setOf("uploading", "queued", "parsing", "needs_clarification")
+
+    val isProcessing: Boolean
+        get() = status in setOf("uploading", "queued", "parsing")
 }
 
 @Serializable
