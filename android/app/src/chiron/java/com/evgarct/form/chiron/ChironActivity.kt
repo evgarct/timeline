@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,16 +22,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource as str
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.evgarct.form.FormApp
 import com.evgarct.form.R
+import com.evgarct.form.core.network.ApiException
 import com.evgarct.form.core.network.SessionExpiredException
 import com.evgarct.form.data.models.*
+import com.evgarct.form.data.repository.AuthRepository
 import java.time.LocalDate
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -81,32 +89,28 @@ class ChironActivity : ComponentActivity() {
             ChironTheme {
                 var user by remember { mutableStateOf(settings.getString("profile", null)) }
                 var restoring by remember { mutableStateOf(user == null) }
-                suspend fun restore(): Boolean {
+                suspend fun restore(allowCachedFallback: Boolean = true): RestoreOutcome {
                     val api = FormApp.instance.apiClient
-                    var accountId: String? = null
-                    val profile =
+                    val fetched =
                         try {
-                            val result =
-                                api.json.parseToJsonElement(api.get("api/auth/get-session"))
-                            val data = (result as? JsonObject)?.get("user") as? JsonObject
-                            accountId = data?.get("id")?.jsonPrimitive?.contentOrNull
-                            data?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf {
-                                it.isNotBlank()
-                            }
-                                ?: data
-                                    ?.get("email")
-                                    ?.jsonPrimitive
-                                    ?.contentOrNull
-                                    ?.substringBefore('@')
+                            parseSessionProfile(api.get("api/auth/get-session"), api.json)
                         } catch (_: SessionExpiredException) {
                             null
-                        } catch (_: java.io.IOException) {
-                            settings.getString("profile", null)
-                        } catch (_: kotlinx.coroutines.CancellationException) {
-                            return false
-                        } catch (_: Exception) {
-                            settings.getString("profile", null)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("ChironAuth", "Session restore error: ${e.javaClass.simpleName}")
+                            if (!allowCachedFallback) {
+                                restoring = false
+                                return RestoreOutcome.Failed
+                            }
+                            val cached = settings.getString("profile", null)
+                            user = cached
+                            restoring = false
+                            return if (cached != null) RestoreOutcome.SignedIn else RestoreOutcome.SignedOut
                         }
+                    val accountId = fetched?.first
+                    val profile = fetched?.second
                     val previous = settings.getString("account", null)
                     if (profile == null) {
                         // Preserve the private outbox across an expired session. Resume only as its
@@ -114,30 +118,32 @@ class ChironActivity : ComponentActivity() {
                         FormApp.instance.cookieJar.clear()
                         if (settings.contains("profile")) viewModelStore.clear()
                         settings.edit().remove("profile").apply()
-                    } else {
-                        if (previous != null && accountId != null && previous != accountId) {
-                            FormApp.instance.authRepository.signOut()
-                            settings.edit().remove("profile").apply()
-                            user = null
-                            restoring = false
-                            return false
-                        }
-                        settings
-                            .edit()
-                            .putString("profile", profile)
-                            .putString("account", accountId ?: previous)
-                            .apply()
+                        user = null
+                        restoring = false
+                        return RestoreOutcome.SignedOut
                     }
+                    if (previous != null && accountId != null && previous != accountId) {
+                        FormApp.instance.authRepository.signOut()
+                        settings.edit().remove("profile").apply()
+                        user = null
+                        restoring = false
+                        return RestoreOutcome.AccountMismatch
+                    }
+                    settings
+                        .edit()
+                        .putString("profile", profile)
+                        .putString("account", accountId ?: previous)
+                        .apply()
                     user = profile
                     restoring = false
-                    return profile != null
+                    return RestoreOutcome.SignedIn
                 }
-                LaunchedEffect(Unit) { restore() }
+                LaunchedEffect(Unit) { restore(allowCachedFallback = true) }
                 Box(Modifier.fillMaxSize().background(base)) {
                     val account = user
                     when {
                         restoring -> Aura(AuraState.MORNING)
-                        account == null -> Login { restore() }
+                        account == null -> Login(onSignedIn = { restore(allowCachedFallback = false) })
                         else -> {
                             val hub: Hub = viewModel()
                             ChironRoot(hub, account, request, { request = null }) {
@@ -203,15 +209,141 @@ class ChironActivity : ComponentActivity() {
     }
 }
 
+internal enum class RestoreOutcome {
+    SignedIn,
+    SignedOut,
+    AccountMismatch,
+    Failed,
+}
+
+internal fun parseSessionProfile(raw: String, json: Json): Pair<String?, String>? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed == "null") return null
+    val root = runCatching { json.parseToJsonElement(trimmed) as? JsonObject }.getOrNull() ?: return null
+    val data =
+        (root["user"] as? JsonObject)
+            ?: ((root["data"] as? JsonObject)?.get("user") as? JsonObject)
+            ?: return null
+    val accountId = data["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val profile =
+        data["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: data["email"]?.jsonPrimitive?.contentOrNull?.substringBefore('@')?.takeIf {
+                it.isNotBlank()
+            }
+            ?: accountId
+            ?: return null
+    return accountId to profile
+}
+
+internal fun mapRequestOtpError(error: Throwable): Int =
+    when (error) {
+        is IllegalArgumentException -> R.string.auth_error_email
+        is ApiException ->
+            if (error.code == 400 && error.message.orEmpty().contains("INVALID_EMAIL", ignoreCase = true))
+                R.string.auth_error_email
+            else R.string.auth_error_unavailable
+        else -> R.string.auth_error_unavailable
+    }
+
+internal fun mapVerifyOtpError(error: Throwable): Int =
+    when (error) {
+        is IllegalArgumentException -> R.string.auth_error_code
+        is ApiException ->
+            if (error.code in listOf(400, 401, 403)) R.string.auth_error_rejected
+            else R.string.auth_error_unavailable
+        is IllegalStateException -> R.string.auth_error_rejected
+        else -> R.string.auth_error_unavailable
+    }
+
 @Composable
-private fun Login(onSignedIn: suspend () -> Boolean) {
+internal fun Login(
+    requestOtp: suspend (String) -> Result<Unit> = { FormApp.instance.authRepository.requestOtp(it) },
+    verifyOtp: suspend (String, String) -> Result<Unit> = { email, code ->
+        FormApp.instance.authRepository.verifyOtp(email, code)
+    },
+    onSignedIn: suspend () -> RestoreOutcome,
+) {
     var email by rememberSaveable { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
     var sent by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
+    var resent by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val repo = FormApp.instance.authRepository
+    val focusManager = LocalFocusManager.current
+
+    fun submit() {
+        if (busy) return
+        error = 0
+        resent = false
+        focusManager.clearFocus()
+        val cleanEmail = email.trim()
+        if (!sent) {
+            if (!AuthRepository.isValidEmail(cleanEmail)) {
+                error = R.string.auth_error_email
+                return
+            }
+            busy = true
+            scope.launch {
+                requestOtp(cleanEmail)
+                    .onSuccess {
+                        email = cleanEmail
+                        code = ""
+                        sent = true
+                    }
+                    .onFailure {
+                        Log.w(
+                            "ChironAuth",
+                            "requestOtp failed: ${if (it is ApiException) "HTTP ${it.code}" else it.javaClass.simpleName}",
+                        )
+                        error = mapRequestOtpError(it)
+                    }
+                busy = false
+            }
+        } else {
+            val cleanCode = code.trim()
+            if (cleanCode.length < 4) {
+                error = R.string.auth_error_code
+                return
+            }
+            busy = true
+            scope.launch {
+                verifyOtp(cleanEmail, cleanCode)
+                    .onSuccess {
+                        when (onSignedIn()) {
+                            RestoreOutcome.SignedIn -> Unit
+                            RestoreOutcome.AccountMismatch -> error = R.string.ch_reauth
+                            RestoreOutcome.SignedOut,
+                            RestoreOutcome.Failed -> error = R.string.auth_error_unavailable
+                        }
+                    }
+                    .onFailure {
+                        Log.w(
+                            "ChironAuth",
+                            "verifyOtp failed: ${if (it is ApiException) "HTTP ${it.code}" else it.javaClass.simpleName}",
+                        )
+                        error = mapVerifyOtpError(it)
+                    }
+                busy = false
+            }
+        }
+    }
+
+    val fieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedTextColor = ink,
+            unfocusedTextColor = ink,
+            disabledTextColor = muted,
+            focusedContainerColor = glass,
+            unfocusedContainerColor = glass,
+            disabledContainerColor = glass.copy(alpha = glass.alpha * .6f),
+            focusedBorderColor = ink,
+            unfocusedBorderColor = edge,
+            cursorColor = ink,
+            focusedLabelColor = ink,
+            unfocusedLabelColor = muted,
+        )
+
     Aura(AuraState.MORNING)
     Column(
         Modifier.fillMaxSize()
@@ -234,23 +366,61 @@ private fun Login(onSignedIn: suspend () -> Boolean) {
             letterSpacing = (-2).sp,
         )
         Text(str(if (sent) R.string.auth_code_intro else R.string.ch_otp), color = muted)
-        OutlinedTextField(
-            if (sent) code else email,
-            {
-                if (sent) code = it.filter(Char::isDigit).take(10) else email = it
-                error = 0
-            },
-            Modifier.fillMaxWidth(),
-            enabled = !busy,
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            label = { Text(str(if (sent) R.string.auth_code else R.string.auth_email)) },
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType = if (sent) KeyboardType.Number else KeyboardType.Email
-                ),
-        )
+        if (sent) {
+            Text(email.trim(), fontWeight = FontWeight.Bold, color = ink)
+        }
+        key(sent) {
+            if (!sent) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        error = 0
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = fieldColors,
+                    label = { Text(str(R.string.auth_email)) },
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Go,
+                        ),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
+                )
+            } else {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = {
+                        code = it.filter(Char::isDigit).take(10)
+                        error = 0
+                        resent = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = fieldColors,
+                    textStyle =
+                        TextStyle(
+                            fontFamily = mono,
+                            fontSize = 22.sp,
+                            textAlign = TextAlign.Center,
+                        ),
+                    label = { Text(str(R.string.auth_code)) },
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Go,
+                        ),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
+                )
+            }
+        }
         if (error != 0) Text(str(error), color = MaterialTheme.colorScheme.error)
+        else if (resent) Text(str(R.string.ch_resent), color = trace)
         GlassButton(
             str(
                 if (busy) R.string.common_loading
@@ -258,33 +428,45 @@ private fun Login(onSignedIn: suspend () -> Boolean) {
             ),
             Modifier.fillMaxWidth(),
             true,
-            !busy,
+            !busy && (if (sent) code.isNotBlank() else email.isNotBlank()),
         ) {
-            busy = true
-            scope.launch {
-                if (sent)
-                    repo
-                        .verifyOtp(email.trim(), code)
-                        .onSuccess { if (!onSignedIn()) error = R.string.ch_reauth }
-                        .onFailure { error = R.string.auth_error_rejected }
-                else
-                    repo
-                        .requestOtp(email.trim())
-                        .onSuccess { sent = true }
-                        .onFailure { error = R.string.auth_error_unavailable }
-                busy = false
+            submit()
+        }
+        if (sent) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = {
+                        if (busy) return@TextButton
+                        error = 0
+                        resent = false
+                        busy = true
+                        scope.launch {
+                            requestOtp(email.trim())
+                                .onSuccess { resent = true }
+                                .onFailure { error = mapRequestOtpError(it) }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(str(R.string.ch_resend))
+                }
+                TextButton(
+                    onClick = {
+                        sent = false
+                        code = ""
+                        error = 0
+                        resent = false
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(str(R.string.auth_changeemail))
+                }
             }
         }
-        if (sent)
-            TextButton(
-                onClick = {
-                    sent = false
-                    code = ""
-                    error = 0
-                },
-                enabled = !busy,
-            ) {
-                Text(str(R.string.auth_changeemail))
-            }
     }
 }

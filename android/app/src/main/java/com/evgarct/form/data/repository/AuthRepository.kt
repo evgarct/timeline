@@ -12,28 +12,33 @@ sealed class AuthResult {
 
 class AuthRepository(private val apiClient: ApiClient) {
 
+    private fun authHeaders(): Map<String, String> = mapOf("Origin" to apiClient.origin)
+
     suspend fun requestOtp(email: String): Result<Unit> = runCatching {
-        if (!email.contains("@")) {
+        val cleanEmail = email.trim()
+        if (!isValidEmail(cleanEmail)) {
             throw IllegalArgumentException("Invalid email address")
         }
         val payload = buildJsonObject {
-            put("email", email.trim())
+            put("email", cleanEmail)
             put("type", "sign-in")
         }.toString()
 
-        apiClient.postJson("api/auth/email-otp/send-verification-otp", payload)
+        apiClient.postJson("api/auth/email-otp/send-verification-otp", payload, authHeaders())
     }
 
     suspend fun verifyOtp(email: String, otp: String): Result<Unit> = runCatching {
-        if (otp.length < 4) {
+        val cleanEmail = email.trim()
+        val cleanOtp = otp.trim()
+        if (cleanOtp.length < 4) {
             throw IllegalArgumentException("Code too short")
         }
         val payload = buildJsonObject {
-            put("email", email.trim())
-            put("otp", otp.trim())
+            put("email", cleanEmail)
+            put("otp", cleanOtp)
         }.toString()
 
-        apiClient.postJson("api/auth/sign-in/email-otp", payload)
+        apiClient.postJson("api/auth/sign-in/email-otp", payload, authHeaders())
         val hasSession = hasSession()
         if (!hasSession) {
             throw IllegalStateException("Session not established after verification")
@@ -43,7 +48,8 @@ class AuthRepository(private val apiClient: ApiClient) {
     suspend fun hasSession(): Boolean {
         return try {
             val response = apiClient.get("api/auth/get-session")
-            response.isNotBlank() && response.trim() != "null"
+            val trimmed = response.trim()
+            trimmed.isNotBlank() && trimmed != "null" && trimmed != "{}"
         } catch (e: SessionExpiredException) {
             false
         } catch (e: Exception) {
@@ -53,9 +59,19 @@ class AuthRepository(private val apiClient: ApiClient) {
 
     suspend fun signOut(): Result<Unit> = runCatching {
         try {
-            apiClient.postJson("api/auth/sign-out", "{}")
+            apiClient.postJson("api/auth/sign-out", "{}", authHeaders())
         } finally {
             apiClient.cookieJar.clear()
+        }
+    }
+
+    companion object {
+        fun isValidEmail(email: String): Boolean {
+            val trimmed = email.trim()
+            val at = trimmed.indexOf('@')
+            if (at <= 0) return false
+            val domain = trimmed.substring(at + 1)
+            return domain.contains('.') && !domain.startsWith('.') && !domain.endsWith('.') && !trimmed.any(Char::isWhitespace)
         }
     }
 }

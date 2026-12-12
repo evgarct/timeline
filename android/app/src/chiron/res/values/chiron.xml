@@ -103,4 +103,6 @@
     <string name="ch_synced">Meal logged</string>
     <string name="ch_otp">Sign in with your Form email.</string>
     <string name="ch_reauth">Sign in to the previous account to restore local entries.</string>
+    <string name="ch_resend">Resend code</string>
+    <string name="ch_resent">Code sent again.</string>
 </resources>

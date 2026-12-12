@@ -236,4 +236,53 @@ class AuraTest {
             rule.runOnIdle { app.appPreferences.updateThemeMode(original) }
         }
     }
+
+    @Test
+    fun loginFlowValidatesAndSignsIn() {
+        var requestedEmail: String? = null
+        var verifiedPair: Pair<String, String>? = null
+        var signedIn = false
+        rule.setContent {
+            ChironTheme {
+                Box(Modifier.fillMaxSize()) {
+                    Login(
+                        requestOtp = { email ->
+                            requestedEmail = email
+                            Result.success(Unit)
+                        },
+                        verifyOtp = { email, code ->
+                            verifiedPair = email to code
+                            Result.success(Unit)
+                        },
+                        onSignedIn = {
+                            signedIn = true
+                            RestoreOutcome.SignedIn
+                        },
+                    )
+                }
+            }
+        }
+        val emailField = hasSetTextAction()
+        rule.onNode(emailField).performTextInput("bad-email")
+        rule.onNodeWithText(app.getString(R.string.auth_send)).performClick()
+        rule.onNodeWithText(app.getString(R.string.auth_error_email)).assertIsDisplayed()
+        assert(requestedEmail == null)
+
+        rule.onNode(emailField).performTextReplacement("demo@example.com")
+        capture("login-email")
+        rule.onNodeWithText(app.getString(R.string.auth_send)).performClick()
+        rule.waitUntil(3000) { requestedEmail == "demo@example.com" }
+        rule.onNodeWithText("demo@example.com").assertIsDisplayed()
+        capture("login-code")
+
+        rule.onNode(hasSetTextAction()).performTextInput("12")
+        rule.onNodeWithText(app.getString(R.string.auth_verify)).performClick()
+        rule.onNodeWithText(app.getString(R.string.auth_error_code)).assertIsDisplayed()
+        assert(verifiedPair == null)
+
+        rule.onNode(hasSetTextAction()).performTextReplacement("123456")
+        rule.onNodeWithText(app.getString(R.string.auth_verify)).performClick()
+        rule.waitUntil(3000) { signedIn }
+        assert(verifiedPair == ("demo@example.com" to "123456"))
+    }
 }
