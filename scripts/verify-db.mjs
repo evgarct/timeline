@@ -11,7 +11,8 @@ const requiredPublicTables = [
   "storage_policies",
   "agent_feedback",
   "meal_photo_batches",
-  "meal_photos"
+  "meal_photos",
+  "hermes_messages"
 ];
 
 const requiredMigrations = [
@@ -20,7 +21,8 @@ const requiredMigrations = [
   1782237866247,
   1791719592344,
   1791721246119,
-  1797017225048
+  1797017225048,
+  1797092992490
 ];
 
 if (!process.env.DATABASE_URL) {

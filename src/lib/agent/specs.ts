@@ -5,6 +5,7 @@ import { feedbackCategorySchema, feedbackInputSchema, feedbackStatusSchema } fro
 import { exerciseInputSchema, movementPatterns, setInputSchema } from "@/domain/exercises";
 import { templatePatchSchema, workoutTemplateInputSchema } from "@/domain/workout-templates";
 import { MEAL_DATE_PATTERN, agentUpdateMealPhotoBatchSchema, mealPhotoBatchStatusSchema } from "@/domain/meal-photos";
+import { postFormMessageSchema } from "@/domain/hermes-messages";
 
 // The photo tool keeps its old input: only a file name (the InBody variant is its own tool).
 const photoUploadInputSchema = agentUploadLinkSchema.omit({ kind: true });
@@ -76,7 +77,8 @@ const meta: Record<string, Pick<ToolSpec, "annotations" | "rest">> = {
   update_feedback: { annotations: { ...idempotent }, rest: { method: "PUT", path: "/api/feedback/{id}" } },
   list_meal_photo_batches: { annotations: readOnly, rest: { method: "GET", path: "/api/nutrition/photo-batches", query: ["date", "status", "limit"] } },
   claim_meal_photo_batch: { annotations: { ...idempotent } },
-  update_meal_photo_batch: { annotations: { ...idempotent } }
+  update_meal_photo_batch: { annotations: { ...idempotent } },
+  post_form_message: { annotations: {} }
 };
 
 function spec<Shape extends z.ZodRawShape>(definition: Omit<ToolSpec<Shape>, "annotations" | "rest">): ToolSpec<Shape> {
@@ -360,8 +362,14 @@ export const specs = {
   update_meal_photo_batch: spec({
     name: "update_meal_photo_batch",
     title: "Update a meal photo batch after parsing",
-    description: "Record the outcome of parsing a meal photo batch: mark done with linkedEntryIds and per-photo role tags (dish/package included in the coach PDF; label/barcode excluded by default), ask the user a short clarification question with 1-tap options (needs_clarification), or mark failed with errorMessage.",
+    description: "Record the outcome of parsing a meal photo batch: mark done with linkedEntryIds, per-photo role tags (dish/package included in the coach PDF; label/barcode excluded by default), and optional agentSummary + agentFacts to post directly into Form's in-app Hermes chat (instead of Telegram). Or set needs_clarification with 1-tap options, or failed with errorMessage.",
     input: agentUpdateMealPhotoBatchSchema
+  }),
+  post_form_message: spec({
+    name: "post_form_message",
+    title: "Post a message to Form's in-app Hermes chat",
+    description: "Deliver a concise agent update, meal photo report, weekly recap, or InBody summary directly into Form's in-app Hermes chat (with optional key-value facts and a related YYYY-MM-DD date), keeping all Form communication inside the app instead of Telegram.",
+    input: postFormMessageSchema
   })
 } as const;
 

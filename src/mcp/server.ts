@@ -70,6 +70,7 @@ import {
   claimMealPhotoBatch,
   listMealPhotoBatches
 } from "@/data/meal-photo-repository";
+import { createHermesMessage } from "@/data/hermes-message-repository";
 import { AgentUploadError, createAgentUploadLink } from "@/data/agent-upload";
 import type { Feedback } from "@/domain/feedback";
 import { parseRange, parseRangeInTimezone } from "@/lib/agent/range";
@@ -1029,13 +1030,63 @@ export function createTimelineMcpServer(userId: string, context: McpRequestConte
   registerSpec(server, specs.update_meal_photo_batch, async (input) => {
     const updated = await agentUpdateMealPhotoBatch(userId, input);
     if (!updated) return fail("batch_not_found");
+
+    // Automatically deliver meal photo outcomes into Form's in-app Hermes chat.
+    const mealLabelRu: Record<string, string> = {
+      breakfast: "Завтрак",
+      lunch: "Обед",
+      dinner: "Ужин",
+      snack: "Перекус"
+    };
+    const mealTitle = `Фото еды · ${mealLabelRu[updated.mealType] ?? updated.mealType}`;
+    const chatBody =
+      input.agentSummary ??
+      (updated.status === "needs_clarification" && updated.clarificationQuestion
+        ? updated.clarificationQuestion
+        : updated.status === "failed" && updated.errorMessage
+          ? updated.errorMessage
+          : undefined);
+    let postedMessageId: string | undefined;
+    if (chatBody) {
+      const msg = await createHermesMessage(userId, {
+        role: "assistant",
+        source: "meal_photo",
+        title: mealTitle,
+        body: chatBody,
+        facts: input.agentFacts ?? [],
+        relatedBatchId: updated.id,
+        relatedDate: updated.mealDate
+      });
+      postedMessageId = msg.id;
+    }
+
     return result("Meal photo batch updated", `Updated batch ${updated.id} to ${updated.status}`, {
       id: updated.id,
       status: updated.status,
       linkedEntryIds: updated.linkedEntryIds,
       clarificationQuestion: updated.clarificationQuestion,
+      postedMessageId,
       photos: updated.photos.map((p) => ({ id: p.id, role: p.role, includeInPdf: p.includeInPdf }))
     }, [], { id: updated.id, withData: true });
+  });
+
+  registerSpec(server, specs.post_form_message, async (input) => {
+    const created = await createHermesMessage(userId, {
+      role: "assistant",
+      source: input.source ?? "digest",
+      title: input.title,
+      body: input.body,
+      facts: input.facts ?? [],
+      relatedDate: input.relatedDate,
+      relatedBatchId: input.relatedBatchId
+    });
+    return result("Form Hermes message posted", `Posted message ${created.id} to Form chat`, {
+      id: created.id,
+      source: created.source,
+      title: created.title,
+      relatedDate: created.relatedDate,
+      createdAt: created.createdAt.toISOString()
+    }, [], { id: created.id, withData: true });
   });
 
   return server;

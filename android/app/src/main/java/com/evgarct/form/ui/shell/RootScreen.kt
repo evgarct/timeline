@@ -23,15 +23,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.evgarct.form.FormApp
 import com.evgarct.form.R
 import com.evgarct.form.data.models.FoodEntry
@@ -39,9 +43,14 @@ import com.evgarct.form.data.models.LocalPendingPhotoBatch
 import com.evgarct.form.data.models.MealType
 import com.evgarct.form.data.models.NutrientValue
 import com.evgarct.form.data.models.NutritionProduct
+import com.evgarct.form.data.models.NutritionSummary
 import com.evgarct.form.data.models.PhotoItem
 import com.evgarct.form.ui.activity.ActivityScreen
 import com.evgarct.form.ui.export.ExportScreen
+import com.evgarct.form.ui.hermes.HermesChatScreen
+import com.evgarct.form.ui.hermes.HermesChatViewModel
+import com.evgarct.form.ui.hermes.HermesOrbButton
+import com.evgarct.form.ui.hermes.HermesScreenContext
 import com.evgarct.form.ui.nutrition.BarcodeScannerSheet
 import com.evgarct.form.ui.nutrition.BatchQuantityEditorSheet
 import com.evgarct.form.ui.nutrition.FoodEntryEditorSheet
@@ -53,6 +62,7 @@ import com.evgarct.form.ui.nutrition.QuantityEditorSheet
 import com.evgarct.form.ui.nutrition.capture.FoodCaptureScreen
 import com.evgarct.form.ui.nutrition.capture.captureMealLabelRes
 import com.evgarct.form.ui.nutrition.capture.defaultMealForNow
+import com.evgarct.form.ui.nutrition.capture.formatMealDateIso
 import com.evgarct.form.ui.settings.SettingsSheet
 import com.evgarct.form.data.models.TimelineEvent
 import com.evgarct.form.ui.timeline.InBodyDetailSheet
@@ -61,8 +71,12 @@ import com.evgarct.form.ui.workout.WorkoutScreen
 import com.evgarct.form.ui.timeline.TimelineScreen
 import com.evgarct.form.ui.today.PhotoGallerySheet
 import com.evgarct.form.ui.today.TodayScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 enum class AppTab { TODAY, ACTIVITY, NUTRITION, WORKOUT, TIMELINE, EXPORT }
 
@@ -128,7 +142,47 @@ fun RootScreen(
     var activeNutrientsList by remember { mutableStateOf<List<NutrientValue>?>(null) }
 
     val nutritionRepo = FormApp.instance.nutritionRepository
+    val nutritionCacheMap by FormApp.instance.nutritionCache.state.collectAsState()
     val barcodeLookupScope = rememberCoroutineScope()
+
+    // Hermes AI Chat overlay & unread background report badge
+    val hermesViewModel: HermesChatViewModel = viewModel()
+    var hermesOpen by remember { mutableStateOf(false) }
+    var hermesOrigin by remember { mutableStateOf(Offset.Unspecified) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            hermesViewModel.refreshFeed(markRead = hermesOpen)
+            delay(25_000)
+        }
+    }
+
+    val todayDate = remember { Date() }
+    val todayIso = remember { formatMealDateIso(todayDate, TimeZone.getDefault()) }
+    val todayShort = remember { SimpleDateFormat("d MMM", Locale.getDefault()).format(todayDate) }
+    val todayNutritionEntries = remember(nutritionCacheMap) {
+        FormApp.instance.nutritionCache.stateFor(todayDate, TimeZone.getDefault()).entries
+    }
+    val todayNutritionSummary = remember(todayNutritionEntries) {
+        NutritionSummary.fromEntries(todayNutritionEntries)
+    }
+    val hermesContext = HermesScreenContext(
+        tabKey = selectedTab.name,
+        eyebrow = when (selectedTab) {
+            AppTab.TODAY -> stringResource(R.string.hermes_context_today, todayShort)
+            AppTab.ACTIVITY -> stringResource(R.string.hermes_context_activity, todayShort)
+            AppTab.NUTRITION -> stringResource(R.string.hermes_context_nutrition, todayShort)
+            AppTab.WORKOUT -> stringResource(R.string.hermes_context_workout, todayShort)
+            AppTab.TIMELINE -> stringResource(R.string.hermes_context_timeline, todayShort)
+            AppTab.EXPORT -> stringResource(R.string.hermes_context_export, todayShort)
+        },
+        summary = if (todayNutritionEntries.isNotEmpty()) {
+            "${todayNutritionSummary.calories.toInt()} kcal · P ${todayNutritionSummary.protein.toInt()} g · ${todayNutritionEntries.size}"
+        } else {
+            ""
+        },
+        dateIso = todayIso
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -363,8 +417,32 @@ fun RootScreen(
                     onDismiss = { activeNutrientsList = null }
                 )
             }
+
+            // Floating Hermes Orb above the bottom NavigationBar
+            if (activeFoodCapture == null && !hermesOpen) {
+                HermesOrbButton(
+                    unreadCount = hermesViewModel.unreadCount + hermesViewModel.clarificationBatches.size,
+                    onPositioned = { origin -> hermesOrigin = origin },
+                    onClick = { hermesOpen = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 18.dp)
+                )
+            }
         }
     }
+
+    // Full-screen Hermes AI Chat sits ABOVE the Scaffold bottom bar with circular reveal
+    HermesChatScreen(
+        open = hermesOpen,
+        revealOrigin = hermesOrigin,
+        viewModel = hermesViewModel,
+        screenContext = hermesContext,
+        onOpenNutritionDate = {
+            selectedTab = AppTab.NUTRITION
+        },
+        onClose = { hermesOpen = false }
+    )
 
     // Full-screen Food Capture overlay sits ABOVE the Scaffold bottom bar
     activeFoodCapture?.let { captureState ->

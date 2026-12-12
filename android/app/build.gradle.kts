@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun localProp(name: String, fallback: String = ""): String =
+    "\"${localProperties.getProperty(name, fallback).replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
     namespace = "com.evgarct.form"
@@ -16,6 +26,10 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Real values live in android/local.properties (gitignored), see android/local.properties.example.
+        buildConfigField("String", "HERMES_URL", localProp("hermes.api.url", "https://hermes.safronov.dev/agent"))
+        buildConfigField("String", "HERMES_KEY", localProp("hermes.api.key"))
     }
 
     buildTypes {
@@ -38,6 +52,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
