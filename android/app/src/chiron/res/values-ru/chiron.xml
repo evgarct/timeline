@@ -103,4 +103,6 @@
     <string name="ch_synced">Приём записан</string>
     <string name="ch_otp">Войди с почтой от Form.</string>
     <string name="ch_reauth">Войди в предыдущий аккаунт, чтобы восстановить локальные записи.</string>
+    <string name="ch_resend">Отправить код ещё раз</string>
+    <string name="ch_resent">Код отправлен повторно.</string>
 </resources>

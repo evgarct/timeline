@@ -27,6 +27,11 @@ class ApiClient(
         coerceInputValues = true
     }
 
+    val origin: String = baseUrl.toHttpUrlOrNull()?.let { parsed ->
+        val defaultPort = (parsed.scheme == "https" && parsed.port == 443) || (parsed.scheme == "http" && parsed.port == 80)
+        if (defaultPort) "${parsed.scheme}://${parsed.host}" else "${parsed.scheme}://${parsed.host}:${parsed.port}"
+    } ?: baseUrl.trimEnd('/')
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     val okHttpClient: OkHttpClient = OkHttpClient.Builder()
@@ -67,15 +72,20 @@ class ApiClient(
         }
     }
 
-    suspend fun postJson(path: String, jsonBody: String): String = withContext(Dispatchers.IO) {
+    suspend fun postJson(
+        path: String,
+        jsonBody: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String = withContext(Dispatchers.IO) {
         val url = baseUrl.trimEnd('/') + "/" + path.trimStart('/')
         val body = jsonBody.toRequestBody(jsonMediaType)
-        val request = Request.Builder()
+        val builder = Request.Builder()
             .url(url)
             .post(body)
-            .build()
-
-        executeRequest(request)
+        for ((name, value) in extraHeaders) {
+            builder.header(name, value)
+        }
+        executeRequest(builder.build())
     }
 
     suspend fun putJson(path: String, jsonBody: String): String = withContext(Dispatchers.IO) {

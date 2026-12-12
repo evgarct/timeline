@@ -103,4 +103,6 @@
     <string name="ch_synced">Jídlo zapsáno</string>
     <string name="ch_otp">Přihlas se e-mailem z Form.</string>
     <string name="ch_reauth">Přihlas se k předchozímu účtu a obnov místní záznamy.</string>
+    <string name="ch_resend">Poslat kód znovu</string>
+    <string name="ch_resent">Kód byl znovu odeslán.</string>
 </resources>
