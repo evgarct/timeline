@@ -1,0 +1,32 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" tools:replace="android:icon,android:roundIcon,android:allowBackup">
+        <activity android:name=".MainActivity" tools:node="remove"/>
+        <receiver android:name=".chiron.ReminderAction" android:exported="false"/>
+        <receiver android:name=".chiron.ZoneChange" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter>
+        </receiver>
+        <activity android:name=".chiron.ChironActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="chiron" android:host="camera"/>
+                <data android:scheme="chiron" android:host="hermes"/>
+                <data android:scheme="chiron" android:host="export"/>
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+        </activity>
+        <activity-alias android:name=".HealthPermissionsRationaleActivity" android:targetActivity=".chiron.ChironActivity" tools:replace="android:targetActivity"/>
+    </application>
+</manifest>

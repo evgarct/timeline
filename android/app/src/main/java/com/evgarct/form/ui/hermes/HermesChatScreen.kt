@@ -920,7 +920,7 @@ private fun HermesClarificationCard(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = stringResource(R.string.hermes_clarify_title).uppercase(Locale.getDefault()),
+                    text = stringResource(R.string.hermes_clarify_title).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.8.sp,
@@ -1030,7 +1030,7 @@ private fun formatShortDate(isoDate: String): String = runCatching {
         .format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
 }.getOrDefault(isoDate)
 
-private suspend fun decodeAndCompressJpeg(context: Context, uri: Uri): Pair<ByteArray, Bitmap>? =
+internal suspend fun decodeAndCompressJpeg(context: Context, uri: Uri): Pair<ByteArray, Bitmap>? =
     withContext(Dispatchers.IO) {
         runCatching {
             val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null

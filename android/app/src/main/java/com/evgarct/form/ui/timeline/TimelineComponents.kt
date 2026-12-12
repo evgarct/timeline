@@ -53,10 +53,11 @@ fun TimelinePhotoItem(
     onClick: () -> Unit
 ) {
     val photo = event.photos.firstOrNull()
+    val dateLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val dateText = try {
         val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
         val date = parser.parse(event.occurredAt.take(19))
-        SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(date ?: java.util.Date())
+        SimpleDateFormat("d MMMM yyyy", dateLocale).format(date ?: java.util.Date())
     } catch (e: Exception) {
         event.occurredAt.take(10)
     }
@@ -160,10 +161,11 @@ fun TimelineMeasurementsItem(
     val prevValues = previous?.values
     val weight = values.weightKg
 
+    val dateLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val dateText = try {
         val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
         val date = parser.parse(event.occurredAt.take(19))
-        SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(date ?: java.util.Date())
+        SimpleDateFormat("d MMMM yyyy", dateLocale).format(date ?: java.util.Date())
     } catch (e: Exception) {
         event.occurredAt.take(10)
     }

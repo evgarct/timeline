@@ -1,5 +1,11 @@
 # Third-party data and code
 
+## Chiron Android assets
+
+- Tabler Icons, MIT, including the Sagittarius mark and food symbols from the linked Doop board. The license ships in `android/app/src/chiron/assets/licenses/tabler.txt`.
+- [Wingfoot](https://game-icons.net/1x1/lorc/wingfoot.html) by Lorc from Game-icons.net, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), converted to an Android vector from the supplied HermesOrb.
+- [Google Fonts](https://github.com/google/fonts/tree/main/ofl) supplies Fraunces, Source Serif 4, JetBrains Mono and Geist. Their OFL notices ship alongside the Tabler license. The app uses locally packaged static instances.
+
 ## free-exercise-db (exercise metadata and photos)
 - Source: https://github.com/yuhonas/free-exercise-db, pinned at commit `f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5`.
 - License: The Unlicense (public domain dedication). Its upstream, https://github.com/wrkout/exercises.json, is also Unlicense and describes the data and imagery as public domain.

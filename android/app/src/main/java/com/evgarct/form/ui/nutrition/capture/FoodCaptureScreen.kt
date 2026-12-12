@@ -250,9 +250,10 @@ fun FoodCaptureScreen(
         )
     }
 
-    val dateChipText = remember(selectedDate) {
+    val todayLabel = stringResource(R.string.nutrition_today)
+    val dateChipText = remember(selectedDate, todayLabel) {
         if (isSameLocalDay(selectedDate, Date())) {
-            context.getString(R.string.nutrition_today)
+            todayLabel
         } else {
             SimpleDateFormat("d MMM", Locale.getDefault()).format(selectedDate)
         }
@@ -810,7 +811,7 @@ private fun CameraPermissionRationale(
 
 @OptIn(ExperimentalGetImage::class)
 @Composable
-private fun FoodCameraPreview(
+internal fun FoodCameraPreview(
     onCameraBound: (Camera, ImageCapture) -> Unit,
     onBarcodeDetected: (String?) -> Unit
 ) {
@@ -818,9 +819,13 @@ private fun FoodCameraPreview(
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
+    val providerFuture = remember { ProcessCameraProvider.getInstance(context) }
+    val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     DisposableEffect(Unit) {
         onDispose {
+            disposed.set(true)
+            if (providerFuture.isDone) runCatching { providerFuture.get().unbindAll() }
             executor.shutdown()
             scanner.close()
         }
@@ -829,10 +834,11 @@ private fun FoodCameraPreview(
     AndroidView(
         factory = { ctx ->
             val previewView = PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
-            val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
+                if (disposed.get()) return@addListener
                 val cameraProvider = providerFuture.get()
                 val preview = Preview.Builder()
                     .setTargetAspectRatio(AspectRatio.RATIO_4_3)

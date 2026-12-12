@@ -13,6 +13,7 @@ import {
 } from "@/data/hermes-message-repository";
 import { createMealPhotoBatch } from "@/data/meal-photo-repository";
 import { createTimelineMcpServer } from "@/mcp/server";
+import { hermesBlocksSchema } from "@/domain/hermes-messages";
 
 const TEST_USER = "user-hermes-test";
 
@@ -21,6 +22,20 @@ vi.mock("@/lib/current-user", () => ({
 }));
 
 describe("hermes messages API & MCP bridge", () => {
+  it("only accepts ordered native advice with bounded data and known actions", () => {
+    const header = { type: "headline", lead: "Week" };
+    const note = { type: "note", text: "Summary" };
+    const actions = { type: "actions", primary: { label: "Goals", do: "open", ref: "goals" } };
+    expect(hermesBlocksSchema.safeParse([header, note, actions]).success).toBe(true);
+    for (const invalid of [
+      [note], [header, header], [header, actions, note], [header, { ...note, text: "a".repeat(141) }],
+      [header, { type: "html", text: "arbitrary markup" }],
+      [header, { type: "actions", primary: { ...actions.primary, do: "launch" } }]
+    ]) {
+      expect(hermesBlocksSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
   beforeEach(() => {
     process.env.E2E_DEMO_MODE = "true";
     resetMemoryHermesMessages();
@@ -96,6 +111,8 @@ describe("hermes messages API & MCP bridge", () => {
         title: "Итоги недели",
         body: "Средняя калорийность 2 150 ккал, белок 152 г.",
         source: "digest",
+        blocks: [{ type: "headline", lead: "Week" }, { type: "note", text: "Summary" }],
+        ttl: 900,
         facts: [{ label: "Белок", value: "152 г/день" }],
         relatedDate: "2026-12-12"
       }
@@ -132,6 +149,7 @@ describe("hermes messages API & MCP bridge", () => {
     expect(messages).toHaveLength(2);
     expect(unreadCount).toBe(2);
     expect(messages[1].source).toBe("meal_photo");
+    expect(messages[0]).toMatchObject({ ttl: 900, blocks: [{ type: "headline", lead: "Week" }, { type: "note", text: "Summary" }] });
     expect(messages[1].relatedBatchId).toBe(batch.id);
     expect(messages[1].facts).toHaveLength(2);
 

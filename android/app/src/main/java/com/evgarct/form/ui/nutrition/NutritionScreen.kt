@@ -603,11 +603,12 @@ fun NutritionScreen(
         }
     }
 
+    val queueResources = androidx.compose.ui.platform.LocalResources.current
     LaunchedEffect(lastQueuedBatch?.localId) {
         val batch = lastQueuedBatch ?: return@LaunchedEffect
-        val mealLabel = context.getString(captureMealLabelRes(batch.parsedMealType))
-        val msg = context.getString(R.string.food_capture_queued_snackbar, batch.photos.size, mealLabel)
-        val undoLabel = context.getString(R.string.food_capture_undo)
+        val mealLabel = queueResources.getString(captureMealLabelRes(batch.parsedMealType))
+        val msg = queueResources.getString(R.string.food_capture_queued_snackbar, batch.photos.size, mealLabel)
+        val undoLabel = queueResources.getString(R.string.food_capture_undo)
         val result = snackbarHostState.showSnackbar(
             message = msg,
             actionLabel = undoLabel,

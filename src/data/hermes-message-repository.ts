@@ -26,7 +26,10 @@ function mapRow(row: typeof hermesMessages.$inferSelect): HermesMessageRecord {
       : "chat") as HermesMessageSource,
     title: row.title ?? null,
     body: row.body,
-    facts: Array.isArray(row.facts) ? row.facts : [],
+    // Older rows hold a flat facts array. Only rich advice uses the JSONB envelope.
+    ...(Array.isArray(row.facts)
+      ? { facts: row.facts }
+      : { facts: row.facts.facts, blocks: row.facts.blocks, ttl: row.facts.ttl }),
     relatedBatchId: row.relatedBatchId ?? null,
     relatedDate: row.relatedDate ?? null,
     readAt: row.readAt ?? null,
@@ -77,6 +80,8 @@ export interface CreateHermesMessageInput {
   title?: string;
   body: string;
   facts?: HermesFact[];
+  blocks?: HermesMessageRecord["blocks"];
+  ttl?: number;
   relatedBatchId?: string;
   relatedDate?: string;
   markRead?: boolean;
@@ -99,6 +104,8 @@ export async function createHermesMessage(
       title: input.title ?? null,
       body: input.body,
       facts,
+      blocks: input.blocks,
+      ttl: input.ttl,
       relatedBatchId: input.relatedBatchId ?? null,
       relatedDate: input.relatedDate ?? null,
       readAt,
@@ -119,7 +126,7 @@ export async function createHermesMessage(
       source: input.source,
       title: input.title ?? null,
       body: input.body,
-      facts,
+      facts: input.blocks ? { facts, blocks: input.blocks, ttl: input.ttl } : facts,
       relatedBatchId: input.relatedBatchId ?? null,
       relatedDate: input.relatedDate ?? null,
       readAt

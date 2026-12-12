@@ -84,7 +84,8 @@ class NutritionRepository(
         quantity: FoodQuantity,
         date: Date,
         timezone: TimeZone,
-        note: String? = null
+        note: String? = null,
+        idempotencyKey: String = UUID.randomUUID().toString()
     ): Result<FoodEntry> = runCatching {
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -104,7 +105,7 @@ class NutritionRepository(
             put("occurredAt", isoFormat.format(date))
             put("timezone", timezone.id)
             note?.let { put("note", it) }
-            put("idempotencyKey", UUID.randomUUID().toString().lowercase())
+            put("idempotencyKey", idempotencyKey)
         }.toString()
 
         val jsonStr = apiClient.postJson("api/nutrition/entries", body)

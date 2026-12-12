@@ -57,10 +57,10 @@ class NutritionViewModel : ViewModel() {
      * Polls remote photo batches while any batch is uploading/queued/parsing and forces
      * a nutrition-journal refresh the moment any batch finishes or changes linked entries.
      */
-    suspend fun pollPendingPhotoBatches(date: Date, timezone: TimeZone = TimeZone.getDefault()) {
+    suspend fun pollPendingPhotoBatches(date: Date, timezone: TimeZone = TimeZone.getDefault()): Boolean {
         val dateKey = formatMealDateIso(date, timezone)
         val previous = remotePhotoBatchesByDate[dateKey].orEmpty().associateBy { it.id }
-        photoRepo.listBatchesForDate(dateKey).onSuccess { latest ->
+        return photoRepo.listBatchesForDate(dateKey).onSuccess { latest ->
             remotePhotoBatchesByDate = remotePhotoBatchesByDate + (dateKey to latest)
             val entriesMayHaveChanged = latest.any { batch ->
                 val prev = previous[batch.id]
@@ -71,7 +71,7 @@ class NutritionViewModel : ViewModel() {
             if (entriesMayHaveChanged) {
                 cache.refresh(date, timezone, force = true)
             }
-        }
+        }.isSuccess
     }
 
     private suspend fun fetchRemotePhotoBatches(dateKey: String) {
