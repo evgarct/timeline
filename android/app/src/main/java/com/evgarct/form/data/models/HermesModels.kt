@@ -10,6 +10,8 @@ data class HermesFact(
 
 @Serializable
 data class HermesServerMessage(
+    val blocks: List<kotlinx.serialization.json.JsonObject> = emptyList(),
+    val ttl: Long? = null,
     val id: String,
     val role: String,
     val source: String = "chat",

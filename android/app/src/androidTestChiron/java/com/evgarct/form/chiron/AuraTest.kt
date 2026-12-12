@@ -1,0 +1,239 @@
+package com.evgarct.form.chiron
+
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.evgarct.form.FormApp
+import com.evgarct.form.R
+import com.evgarct.form.core.theme.ThemeMode
+import com.evgarct.form.data.models.*
+import com.evgarct.form.ui.hermes.HermesChatViewModel
+import com.evgarct.form.ui.nutrition.NutritionViewModel
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AuraTest {
+    @org.junit.Before
+    fun emulatorOnly() {
+        org.junit.Assume.assumeTrue(
+            android.os.Build.MODEL.contains("sdk", ignoreCase = true) &&
+                !app.settings.contains("profile")
+        )
+    }
+
+    @get:Rule val rule = createComposeRule()
+    private val app
+        get() = FormApp.instance
+
+    private fun capture(name: String) {
+        rule.waitForIdle()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(app.getExternalFilesDir(null), "aura-$name.png").outputStream().use {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test
+    fun shellOpensChatAndReturnsToDay() {
+        val h = Hub()
+        rule.setContent {
+            ChironTheme { ChironRoot(h, "Eva", null, {}, {}) }
+        }
+        rule
+            .onNodeWithContentDescription(app.getString(R.string.hermes_open_button))
+            .assertExists()
+            .performClick()
+        rule.onNodeWithContentDescription(app.getString(R.string.hermes_close)).assertIsDisplayed()
+        capture("chat")
+        rule.onNodeWithContentDescription(app.getString(R.string.hermes_close)).performClick()
+        rule.onNodeWithContentDescription(app.getString(R.string.ch_day)).assertIsDisplayed()
+    }
+
+    @Test
+    fun russianDayAndQuestion() {
+        val hub = Hub().apply { minute = 760 }
+        val localized =
+            Configuration(app.resources.configuration).apply {
+                setLocale(java.util.Locale.forLanguageTag("ru"))
+            }
+        val ctx = app.createConfigurationContext(localized)
+        val asking = mutableStateOf(false)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalConfiguration provides localized,
+                LocalResources provides ctx.resources,
+            ) {
+                ChironTheme {
+                    hub.food = viewModel<NutritionViewModel>()
+                    hub.chat = viewModel<HermesChatViewModel>()
+                    val question =
+                        MealPhotoBatch(
+                            "q",
+                            hub.today.toString(),
+                            "Europe/Prague",
+                            "lunch",
+                            status = "needs_clarification",
+                            clarificationQuestion = "Это курица или индейка?",
+                            clarificationOptions = listOf("Курица", "Индейка", "Другое"),
+                        )
+                    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                        Aura(AuraState.LUNCH)
+                        Day(
+                            hub,
+                            AuraState.LUNCH,
+                            meals(
+                                emptyList(),
+                                if (asking.value) listOf(question) else emptyList(),
+                                emptyList(),
+                            ),
+                            6240,
+                            null,
+                            remember { mutableStateMapOf() },
+                        )
+                        Orb(1, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 21.dp)) {}
+                        Dock(hub, "Ева", Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            }
+        }
+        capture("ru")
+        rule.runOnIdle { asking.value = true }
+        rule.onNodeWithText("Индейка").assertIsDisplayed()
+        capture("question")
+    }
+
+    @Test
+    fun cameraShutterRestoreAndDiscard() {
+        val hub = Hub()
+        val instrumentation =
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        if (
+            app.checkSelfPermission(android.Manifest.permission.CAMERA) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
+            instrumentation.uiAutomation.grantRuntimePermission(
+                app.packageName,
+                android.Manifest.permission.CAMERA,
+            )
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent { ChironTheme { Camera(hub, Launch("camera")) {} } }
+        val shutter = hasContentDescription(app.getString(R.string.ch_photo)) and hasClickAction()
+        val send = hasContentDescription(app.getString(R.string.food_capture_send_count, 1))
+        rule.waitUntil(15000) {
+            if (rule.onAllNodes(send).fetchSemanticsNodes().isNotEmpty()) true
+            else {
+                rule.onNode(shutter).performClick()
+                Thread.sleep(500)
+                false
+            }
+        }
+        capture("camera")
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNode(send).assertIsDisplayed()
+        rule.onNodeWithContentDescription(app.getString(R.string.common_close)).performClick()
+        rule.onNodeWithText(app.getString(R.string.food_capture_discard_confirm)).performClick()
+        rule.runOnIdle { check(app.mealPhotoQueueStore.snapshot().isEmpty()) }
+    }
+
+    @Test
+    fun dayProfileAndTargets() {
+        val entries =
+            listOf(
+                FoodEntry(
+                    "sample",
+                    occurredAt = "2026-06-01T07:00:00Z",
+                    timezone = "UTC",
+                    mealType = MealType.BREAKFAST,
+                    quantity = FoodQuantity.Grams(200.0),
+                    productSnapshot =
+                        FoodProductSnapshot(
+                            "Oats",
+                            nutrients =
+                                listOf("energy_kcal", "protein", "fat", "carbohydrates", "fiber")
+                                    .zip(listOf(420.0, 41.0, 72.0, 118.0, 5.0))
+                                    .map { NutrientValue(it.first, it.first, it.second) },
+                        ),
+                )
+            )
+        val hub = Hub().apply { minute = 760 }
+        val original = app.appPreferences.themeMode
+        try {
+            rule.setContent {
+                ChironTheme {
+                    hub.food = viewModel<NutritionViewModel>()
+                    hub.chat = viewModel<HermesChatViewModel>()
+                    Box(Modifier.fillMaxSize()) {
+                        Aura(AuraState.LUNCH)
+                        Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                            when (hub.tab) {
+                                Tab.Day ->
+                                    Day(
+                                        hub,
+                                        AuraState.LUNCH,
+                                        meals(entries, emptyList(), emptyList()),
+                                        6240,
+                                        null,
+                                        remember { mutableStateMapOf() },
+                                    )
+                                Tab.Profile -> Profile(hub, "Eva") {}
+                                Tab.Export -> Report(hub, entries, 6240, emptyList())
+                                Tab.Food -> Diary(hub, emptyList())
+                            }
+                            if (!hub.goalsOpen)
+                                Dock(hub, "Eva", Modifier.align(Alignment.BottomCenter))
+                            SnackbarHost(hub.snack, Modifier.align(Alignment.Center))
+                        }
+                    }
+                }
+            }
+            rule.runOnIdle { app.appPreferences.updateThemeMode(ThemeMode.LIGHT) }
+            capture("light")
+            rule.runOnIdle { app.appPreferences.updateThemeMode(ThemeMode.DARK) }
+            capture("dark")
+            rule.runOnIdle { app.appPreferences.updateThemeMode(ThemeMode.LIGHT) }
+            rule.onNodeWithContentDescription(app.getString(R.string.ch_profile)).performClick()
+            capture("profile")
+            rule.onNodeWithText(app.getString(R.string.ch_nutrition)).performClick()
+            rule.onNodeWithText(app.getString(R.string.common_save)).assertIsDisplayed()
+            capture("goals")
+            rule.runOnIdle { hub.goalsOpen = false }
+            rule.onNodeWithContentDescription(app.getString(R.string.ch_export)).performClick()
+            capture("export")
+            rule.runOnIdle {
+                app.nutritionCache.applyOptimisticUpsert(
+                    hub.date.at(),
+                    java.util.TimeZone.getDefault(),
+                    entries.first(),
+                )
+            }
+            rule.onNodeWithContentDescription(app.getString(R.string.ch_food)).performClick()
+            rule.onNodeWithText("Oats").assertIsDisplayed()
+            capture("food")
+            rule.onNodeWithText("Oats").performTouchInput { swipeLeft() }
+            rule
+                .onNodeWithText(app.getString(R.string.food_capture_undo))
+                .assertIsDisplayed()
+                .performClick()
+            rule.waitUntil(2000) { hub.deleting.isEmpty() }
+            rule.onNodeWithText("Oats").assertIsDisplayed()
+        } finally {
+            rule.runOnIdle { app.appPreferences.updateThemeMode(original) }
+        }
+    }
+}

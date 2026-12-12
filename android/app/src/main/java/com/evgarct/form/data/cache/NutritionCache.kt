@@ -34,6 +34,8 @@ class NutritionCache(
     private val _state = MutableStateFlow<Map<String, DayState>>(emptyMap())
     val state: StateFlow<Map<String, DayState>> = _state.asStateFlow()
 
+    fun clear() { _state.value = emptyMap() }
+
     private val keyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     private fun dayKeyOnly(date: Date, timezone: TimeZone): String {

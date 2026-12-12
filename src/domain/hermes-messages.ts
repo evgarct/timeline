@@ -15,6 +15,35 @@ export const hermesFactSchema = z.object({
 });
 export type HermesFact = z.infer<typeof hermesFactSchema>;
 
+const short = z.string().trim().min(1).max(80);
+const detail = z.string().trim().min(1).max(140);
+const action = z.object({
+  label: short,
+  do: z.enum(["add_food", "open", "reply"]),
+  ref: detail
+});
+const block = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("headline"), lead: short, accent: short.optional() }),
+  z.object({ type: z.literal("note"), text: detail }),
+  z.object({ type: z.literal("stat"), value: short, unit: short.optional(), delta: short.optional(),
+    trend: z.enum(["good", "neutral", "bad"]).optional(), caption: detail.optional() }),
+  z.object({ type: z.literal("table"), title: short, col: short.optional(),
+    rows: z.array(z.array(short).min(2).max(3)).min(2).max(4) }),
+  z.object({ type: z.literal("progress"), metric: z.enum(["water","protein","steps","fiber"]),
+    value: z.number().nonnegative(), goal: z.number().positive(), pace: z.number().min(0).max(1).optional(), caption: detail.optional() }),
+  z.object({ type: z.literal("suggest"), productId: z.string().uuid(), grams: z.number().positive().max(10000), gain: detail.optional() }),
+  z.object({ type: z.literal("checklist"), items: z.array(z.object({ id: short, text: detail, done: z.boolean() })).min(2).max(4) }),
+  z.object({ type: z.literal("warn"), title: short, text: detail }),
+  z.object({ type: z.literal("ask"), text: detail, options: z.array(short).min(1).max(3) }),
+  z.object({ type: z.literal("actions"), primary: action, secondary: action.optional() })
+]);
+export const hermesBlocksSchema = z.array(block).min(1).max(12).refine(
+  blocks => blocks.every((b, i) => (b.type === "headline") === (i === 0)
+    && (b.type !== "actions" || i === blocks.length - 1)),
+  "Start with one headline. Put actions last."
+);
+export type HermesBlocks = z.infer<typeof hermesBlocksSchema>;
+
 export const createHermesMessageSchema = z.object({
   role: hermesMessageRoleSchema.nullish().transform((v) => v ?? "assistant"),
   source: hermesMessageSourceSchema.nullish().transform((v) => v ?? "chat"),
@@ -27,6 +56,8 @@ export const createHermesMessageSchema = z.object({
 });
 
 export const postFormMessageSchema = z.object({
+  blocks: hermesBlocksSchema.optional().describe("Day advice: 1–4 native blocks. Start with headline. End with optional actions (open camera/nutrition/goals, reply, or add_food for a suggested product). Always include a plain body fallback."),
+  ttl: z.number().int().min(1).max(86400).optional().describe("Advice lifetime in seconds. Defaults to end of meal window."),
   title: z.string().trim().min(1).max(120).optional().describe("Short eyebrow label, e.g. 'Фото еды · Ужин' or 'Итоги недели'"),
   body: z.string().trim().min(1).max(4000).describe("Plain concise message to show inside Form's Hermes chat (in the user's language, no raw UUIDs)"),
   source: z.enum(["meal_photo", "digest", "system"]).optional().describe("Message source category (default digest)"),
@@ -43,6 +74,8 @@ export interface HermesMessageRecord {
   title: string | null;
   body: string;
   facts: HermesFact[];
+  blocks?: HermesBlocks;
+  ttl?: number;
   relatedBatchId: string | null;
   relatedDate: string | null;
   readAt: Date | null;
@@ -57,6 +90,8 @@ export function serializeHermesMessage(msg: HermesMessageRecord) {
     title: msg.title,
     body: msg.body,
     facts: msg.facts,
+    blocks: msg.blocks,
+    ttl: msg.ttl,
     relatedBatchId: msg.relatedBatchId,
     relatedDate: msg.relatedDate,
     readAt: msg.readAt ? msg.readAt.toISOString() : null,

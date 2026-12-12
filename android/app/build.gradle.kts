@@ -43,7 +43,14 @@ android {
         debug {
             applicationIdSuffix = ""
         }
+        create("chiron") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".chiron"
+            versionNameSuffix = "-chiron"
+            matchingFallbacks += "debug"
+        }
     }
+    if (providers.gradleProperty("chironTests").isPresent) testBuildType = "chiron"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -78,6 +85,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    add("chironImplementation", "androidx.compose.ui:ui-test-manifest")
+    add("chironImplementation", "androidx.lifecycle:lifecycle-process:2.8.7")
 
     implementation("androidx.navigation:navigation-compose:2.8.5")
 

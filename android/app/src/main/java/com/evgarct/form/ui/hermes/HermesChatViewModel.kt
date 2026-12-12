@@ -20,6 +20,8 @@ import java.util.TimeZone
 import java.util.UUID
 
 data class HermesUiMessage(
+    val blocks: List<kotlinx.serialization.json.JsonObject> = emptyList(),
+    val ttl: Long? = null,
     val id: String,
     val mine: Boolean,
     val source: String,
@@ -73,26 +75,27 @@ class HermesChatViewModel : ViewModel() {
     private var activeTurn: Job? = null
     private var contextInjectedForSession: String? = null
 
-    fun refreshFeed(markRead: Boolean = false) {
-        viewModelScope.launch {
-            if (messages.isEmpty()) loadingHistory = true
-            messageRepo.listMessages(limit = 60).onSuccess { res ->
-                mergeServerMessages(res.messages)
-                unreadCount = if (markRead) 0 else res.unreadCount
-                latestUnreadPreview = if (markRead || res.unreadCount == 0) {
-                    null
-                } else {
-                    res.messages.lastOrNull { it.role == "assistant" && it.readAt == null }?.body
-                }
-                if (markRead && res.unreadCount > 0) {
-                    messageRepo.markAllRead()
-                }
+    fun refreshFeed(markRead: Boolean = false) = viewModelScope.launch { syncFeed(markRead) }
+
+    suspend fun syncFeed(markRead: Boolean = false): Boolean {
+        if (messages.isEmpty()) loadingHistory = true
+        val result = messageRepo.listMessages(limit = 60).onSuccess { res ->
+            mergeServerMessages(res.messages)
+            unreadCount = if (markRead) 0 else res.unreadCount
+            latestUnreadPreview = if (markRead || res.unreadCount == 0) {
+                null
+            } else {
+                res.messages.lastOrNull { it.role == "assistant" && it.readAt == null }?.body
             }
-            photoRepo.listBatches(status = "needs_clarification", limit = 5).onSuccess { batches ->
-                clarificationBatches = batches
+            if (markRead && res.unreadCount > 0) {
+                messageRepo.markAllRead()
             }
-            loadingHistory = false
         }
+        photoRepo.listBatches(status = "needs_clarification", limit = 5).onSuccess { batches ->
+            clarificationBatches = batches
+        }
+        loadingHistory = false
+        return result.isSuccess
     }
 
     private fun mergeServerMessages(serverList: List<HermesServerMessage>) {
@@ -102,6 +105,8 @@ class HermesChatViewModel : ViewModel() {
         serverList.forEach { s ->
             messages += HermesUiMessage(
                 id = s.id,
+                blocks = s.blocks,
+                ttl = s.ttl,
                 mine = s.role == "user",
                 source = s.source,
                 title = s.title,

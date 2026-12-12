@@ -446,6 +446,7 @@ fun RootScreen(
 
     // Full-screen Food Capture overlay sits ABOVE the Scaffold bottom bar
     activeFoodCapture?.let { captureState ->
+        val resources = androidx.compose.ui.platform.LocalResources.current
         FoodCaptureScreen(
             initialDate = captureState.initialDate,
             initialMeal = defaultMealForNow(),
@@ -457,10 +458,10 @@ fun RootScreen(
             onSubmitted = { batch ->
                 activeFoodCapture = null
                 if (captureState.finishAfterSubmit) {
-                    val mealLabel = context.getString(captureMealLabelRes(batch.parsedMealType))
+                    val mealLabel = resources.getString(captureMealLabelRes(batch.parsedMealType))
                     Toast.makeText(
                         context,
-                        context.getString(R.string.food_capture_queued_toast, batch.photos.size, mealLabel),
+                        resources.getString(R.string.food_capture_queued_toast, batch.photos.size, mealLabel),
                         Toast.LENGTH_LONG
                     ).show()
                     onFinishActivity()

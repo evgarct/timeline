@@ -1076,6 +1076,8 @@ export function createTimelineMcpServer(userId: string, context: McpRequestConte
       source: input.source ?? "digest",
       title: input.title,
       body: input.body,
+      blocks: input.blocks,
+      ttl: input.ttl,
       facts: input.facts ?? [],
       relatedDate: input.relatedDate,
       relatedBatchId: input.relatedBatchId

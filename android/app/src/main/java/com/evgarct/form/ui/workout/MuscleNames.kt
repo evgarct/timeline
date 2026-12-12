@@ -32,4 +32,4 @@ private val muscleNames = mapOf(
 /** Localized label for a canonical muscle id; unknown ids (user-defined) are shown as written. */
 @Composable
 fun muscleLabel(id: String): String =
-    muscleNames[id]?.let { stringResource(it) } ?: id.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    muscleNames[id]?.let { stringResource(it) } ?: id.replaceFirstChar { it.titlecase() }

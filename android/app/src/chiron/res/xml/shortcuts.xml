@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="camera" android:icon="@drawable/ic_stat_chiron" android:shortcutShortLabel="@string/food_capture_shortcut_short">
+        <intent android:action="android.intent.action.VIEW" android:data="chiron://camera" android:targetPackage="com.evgarct.form.chiron" android:targetClass="com.evgarct.form.chiron.ChironActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="hermes" android:icon="@drawable/ic_stat_hermes" android:shortcutShortLabel="@string/hermes_title">
+        <intent android:action="android.intent.action.VIEW" android:data="chiron://hermes" android:targetPackage="com.evgarct.form.chiron" android:targetClass="com.evgarct.form.chiron.ChironActivity"/>
+    </shortcut>
+</shortcuts>

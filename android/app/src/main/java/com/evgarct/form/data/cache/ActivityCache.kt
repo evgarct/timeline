@@ -29,6 +29,8 @@ class ActivityCache(
     private val _state = MutableStateFlow<Map<String, DayState>>(emptyMap())
     val state: StateFlow<Map<String, DayState>> = _state.asStateFlow()
 
+    fun clear() { _state.value = emptyMap() }
+
     private fun key(date: LocalDate, goal: Int): String = "$date|$goal"
 
     init {

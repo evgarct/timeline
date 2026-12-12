@@ -312,6 +312,7 @@ fun InBodyDetailSheet(
     var trendKey by remember { mutableStateOf("weight") }
 
     val appContext = LocalContext.current
+    val originalError = androidx.compose.ui.res.stringResource(R.string.inbody_original_failed)
     fun openOriginal() {
         val assetId = event.source?.assetId ?: return
         openingOriginal = true
@@ -325,11 +326,11 @@ fun InBodyDetailSheet(
                     try {
                         appContext.startActivity(intent)
                     } catch (e: ActivityNotFoundException) {
-                        Toast.makeText(appContext, appContext.getString(R.string.inbody_original_failed), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(appContext, originalError, Toast.LENGTH_SHORT).show()
                     }
                 }
                 .onFailure {
-                    Toast.makeText(appContext, appContext.getString(R.string.inbody_original_failed), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appContext, originalError, Toast.LENGTH_SHORT).show()
                 }
             openingOriginal = false
         }

@@ -81,6 +81,14 @@ This document is the design source of truth for UI work in this repository. Read
 - Android Hermes AI Chat (Doop `f1aDATQe_8`, page `Hermes Chat (Android)`): reuse the Moniq/Anqui Hermes gateway SSE streaming contract (`X-Hermes-Session-Id`, `hermes.tool.progress`, trailing `::facts` `Label | Value` rows) and surface a single floating `56dp` breathing Hermes Orb with an unread badge above the 6-tab `NavigationBar` that expands via a circular reveal into a full-screen editorial chat using Form's Material 3 Expressive dynamic tokens. Route all background Form ↔ Hermes communication (meal photo parsing summaries, rare clarifications, digests) into `/api/hermes/messages` so everything stays in Form rather than Telegram.
 - Landing/product bridge: landing primary CTA opens the product for signed-in users; product header keeps a compact link back to landing.
 
+## Chiron for Android
+
+The [Aura canvas](https://doop.safronov.dev/c/f1aDATQe_8) governs the separate Chiron build. Follow the latest FloatingTabBar component, frames 1–16 and D1–D4, plus A1, N4, S4, P1, SET2 and H0. Keep the camera fixed at the left and the avatar at the right. Only the active Day, Nutrition or Export icon expands its label. Profile and goals live under the avatar. Nutrition always uses a table, with a two-line product name above the aligned quantities.
+
+Use the paper and ink themes, three drifting radial gradients, superellipse silhouettes, Fraunces numbers, Source Serif 4 for Cyrillic display text, Geist UI and JetBrains Mono captions. The Sagittarius arrow belongs to Chiron. The winged sandal belongs to Hermes. Keep the day footer near the dock when content fits, with the last row reachable above the dock on compact displays.
+
+Use the board’s 0.2/0.8/0.2/1 entrance curve, a 0.72/380 selection spring, 240 ms label change, 150 ms directional tab fades, 380–400 ms camera and photo transitions, and 1.2 s colour changes. The orb travels into the chat header. Processing follows the meal outline. Stop ambient movement on pause and respect Android animation settings. Photo and message content always comes from the signed-in user.
+
 ## Studio (web strength builder and dashboards)
 
 Studio is the desktop-first web surface for workouts. It deliberately differs from the calm mobile Today surface: brighter, more motion, still on the Android brand.

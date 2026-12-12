@@ -286,7 +286,11 @@ export const hermesMessages = pgTable("hermes_messages", {
   source: text("source").default("chat").notNull(),
   title: text("title"),
   body: text("body").notNull(),
-  facts: jsonb("facts").$type<Array<{ label: string; value: string }>>().default([]).notNull(),
+  facts: jsonb("facts").$type<Array<{ label: string; value: string }> | {
+    facts: Array<{ label: string; value: string }>;
+    blocks: import("@/domain/hermes-messages").HermesBlocks;
+    ttl?: number;
+  }>().default([]).notNull(),
   relatedBatchId: uuid("related_batch_id"),
   relatedDate: text("related_date"),
   readAt: timestamp("read_at", { withTimezone: true }),

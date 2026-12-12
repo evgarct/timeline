@@ -374,7 +374,7 @@ internal fun ScheduleSection(
             key(date) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, Locale.getDefault()),
+                        date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                         fontSize = 14.sp,
                         fontWeight = if (date == today) FontWeight.Bold else FontWeight.Medium,
                         color = if (date == today) colorScheme.primary else colorScheme.onSurfaceVariant,
