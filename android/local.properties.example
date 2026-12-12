@@ -1,0 +1,3 @@
+# Copy values into android/local.properties (gitignored) to enable in-app Hermes AI chat.
+hermes.api.url=https://hermes.safronov.dev/agent
+hermes.api.key=

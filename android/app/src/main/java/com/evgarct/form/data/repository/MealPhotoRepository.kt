@@ -27,6 +27,15 @@ class MealPhotoRepository(private val apiClient: ApiClient) {
         apiClient.json.decodeFromString<MealPhotoBatchListResponse>(raw).batches
     }
 
+    suspend fun listBatches(status: String? = null, limit: Int = 20): Result<List<MealPhotoBatch>> = runCatching {
+        val params = buildMap {
+            if (!status.isNullOrBlank()) put("status", status)
+            put("limit", limit.toString())
+        }
+        val raw = apiClient.get("/api/nutrition/photo-batches", params)
+        apiClient.json.decodeFromString<MealPhotoBatchListResponse>(raw).batches
+    }
+
     suspend fun createBatch(request: CreateMealPhotoBatchRequest): Result<CreateMealPhotoBatchResponse> = runCatching {
         val body = requestJson.encodeToString(request)
         val raw = apiClient.postJson("/api/nutrition/photo-batches", body)

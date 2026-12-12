@@ -66,7 +66,12 @@ export const agentUpdateMealPhotoBatchSchema = z.object({
     photoId: z.string().uuid(),
     role: mealPhotoRoleSchema.optional(),
     includeInPdf: z.boolean().optional()
-  })).max(MAX_MEAL_PHOTOS_PER_BATCH).optional()
+  })).max(MAX_MEAL_PHOTOS_PER_BATCH).optional(),
+  agentSummary: z.string().trim().min(1).max(2000).nullish().transform((v) => v ?? undefined),
+  agentFacts: z.array(z.object({
+    label: z.string().trim().min(1).max(80),
+    value: z.string().trim().min(1).max(160)
+  })).max(6).nullish().transform((v) => v ?? undefined)
 });
 
 export function defaultIncludeInPdfForRole(role: MealPhotoRole): boolean {

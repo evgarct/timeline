@@ -13,10 +13,12 @@ import com.evgarct.form.core.network.PersistentCookieJar
 import com.evgarct.form.core.preferences.AppPreferences
 import com.evgarct.form.data.cache.ActivityCache
 import com.evgarct.form.data.cache.NutritionCache
+import com.evgarct.form.data.hermes.HermesClient
 import com.evgarct.form.data.repository.ActivityRepository
 import com.evgarct.form.data.repository.AuthRepository
 import com.evgarct.form.data.repository.BodyCompositionRepository
 import com.evgarct.form.data.repository.HealthConnectRepository
+import com.evgarct.form.data.repository.HermesMessageRepository
 import com.evgarct.form.data.repository.MealPhotoRepository
 import com.evgarct.form.data.repository.NutritionRepository
 import com.evgarct.form.data.repository.TimelineRepository
@@ -58,6 +60,10 @@ class FormApp : Application() {
         private set
     lateinit var mealPhotoRepository: MealPhotoRepository
         private set
+    lateinit var hermesClient: HermesClient
+        private set
+    lateinit var hermesMessageRepository: HermesMessageRepository
+        private set
 
     val nutritionCache: NutritionCache by lazy { NutritionCache(nutritionRepository, appPreferences) }
     val activityCache: ActivityCache by lazy { ActivityCache(healthConnectRepository, appPreferences) }
@@ -79,6 +85,8 @@ class FormApp : Application() {
         workoutRepository = WorkoutRepository(apiClient, WorkoutDraftStore(this))
         mealPhotoQueueStore = MealPhotoQueueStore(this)
         mealPhotoRepository = MealPhotoRepository(apiClient)
+        hermesClient = HermesClient()
+        hermesMessageRepository = HermesMessageRepository(apiClient)
 
         scheduleActivitySync()
         scheduleNutritionSync()

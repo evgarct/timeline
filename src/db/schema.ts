@@ -277,4 +277,24 @@ export const mealPhotos = pgTable("meal_photos", {
   index("meal_photos_batch_sort_idx").on(table.batchId, table.sortOrder)
 ]);
 
+// Unified in-app Hermes communication log for Form: background agent reports
+// (meal photo parsing, digests, clarifications) and synced chat turns.
+export const hermesMessages = pgTable("hermes_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull(),
+  role: text("role").notNull(),
+  source: text("source").default("chat").notNull(),
+  title: text("title"),
+  body: text("body").notNull(),
+  facts: jsonb("facts").$type<Array<{ label: string; value: string }>>().default([]).notNull(),
+  relatedBatchId: uuid("related_batch_id"),
+  relatedDate: text("related_date"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("hermes_messages_user_created_idx").on(table.userId, table.createdAt),
+  index("hermes_messages_user_unread_idx").on(table.userId, table.readAt)
+]);
+
+
 
