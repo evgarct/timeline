@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,20 @@ internal fun voice(onText: (String) -> Unit): () -> Unit {
     }
 }
 
+// Keep only file references in saved state, never the photo bytes or CameraX bindings.
+private val shotSaver =
+    listSaver<List<CapturedShot>, String>(
+        save = { shots ->
+            shots.flatMap { listOf(it.id, it.previewFile.path, it.detectedBarcode.orEmpty()) }
+        },
+        restore = { fields ->
+            fields.chunked(3).mapNotNull { (id, path, barcode) ->
+                val file = File(path)
+                if (file.isFile) CapturedShot(id, file, barcode.ifEmpty { null }) else null
+            }
+        },
+    )
+
 @Composable
 internal fun Camera(h: Hub, launch: Launch, close: (LocalPendingPhotoBatch?) -> Unit) {
     val context = LocalContext.current
@@ -99,11 +114,14 @@ internal fun Camera(h: Hub, launch: Launch, close: (LocalPendingPhotoBatch?) -> 
     val flare = remember { Animatable(0f) }
     var barcode by remember { mutableStateOf<String?>(null) }
     var mode by remember { mutableIntStateOf(0) }
-    var shots by remember { mutableStateOf(emptyList<CapturedShot>()) }
-    var date by remember { mutableStateOf((launch.date ?: h.today).at()) }
-    var meal by remember { mutableStateOf(launch.meal ?: Slot.now(h.minute).meal) }
+    var shots by rememberSaveable(stateSaver = shotSaver) {
+        mutableStateOf(emptyList<CapturedShot>())
+    }
+    var date by rememberSaveable { mutableStateOf((launch.date ?: h.today).at()) }
+    var meal by rememberSaveable { mutableStateOf(launch.meal ?: Slot.now(h.minute).meal) }
+    var imported by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
-    var details by remember { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Int?>(null) }
     var discard by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
@@ -113,19 +131,21 @@ internal fun Camera(h: Hub, launch: Launch, close: (LocalPendingPhotoBatch?) -> 
         }
     }
     BackHandler { exit() }
-    fun importPhotos(uris: List<Uri>) {
+    fun importPhotos(uris: List<Uri>, initial: Boolean = false) {
         scope.launch {
             busy = true
             val added = copyGalleryUrisToDraftFiles(context, uris, 10 - shots.size)
             shots = shots + added
+            if (initial) imported = true
             busy = false
             if (added.isEmpty())
                 snack.showSnackbar(resources.getString(R.string.common_unavailable))
         }
     }
     LaunchedEffect(Unit) {
-        if (launch.photos.isNotEmpty()) importPhotos(launch.photos)
-        else if (!granted) permission.launch(android.Manifest.permission.CAMERA)
+        if (launch.photos.isNotEmpty()) {
+            if (!imported) importPhotos(launch.photos, initial = true)
+        } else if (!granted) permission.launch(android.Manifest.permission.CAMERA)
     }
     val gallery =
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) {

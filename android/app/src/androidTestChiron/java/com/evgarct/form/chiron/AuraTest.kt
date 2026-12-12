@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -118,7 +119,7 @@ class AuraTest {
     }
 
     @Test
-    fun cameraShutterAndDiscard() {
+    fun cameraShutterRestoreAndDiscard() {
         val hub = Hub()
         val instrumentation =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
@@ -130,7 +131,8 @@ class AuraTest {
                 app.packageName,
                 android.Manifest.permission.CAMERA,
             )
-        rule.setContent { ChironTheme { Camera(hub, Launch("camera")) {} } }
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent { ChironTheme { Camera(hub, Launch("camera")) {} } }
         val shutter = hasContentDescription(app.getString(R.string.ch_photo)) and hasClickAction()
         val send = hasContentDescription(app.getString(R.string.food_capture_send_count, 1))
         rule.waitUntil(15000) {
@@ -142,6 +144,8 @@ class AuraTest {
             }
         }
         capture("camera")
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNode(send).assertIsDisplayed()
         rule.onNodeWithContentDescription(app.getString(R.string.common_close)).performClick()
         rule.onNodeWithText(app.getString(R.string.food_capture_discard_confirm)).performClick()
         rule.runOnIdle { check(app.mealPhotoQueueStore.snapshot().isEmpty()) }
