@@ -312,7 +312,12 @@ internal fun Dock(h: Hub, modifier: Modifier) {
             }
         }
         NavHint(str(R.string.hermes_open_button)) {
-            Orb(h.chat.unreadCount, Modifier.size(48.dp)) { h.chatOpen = true }
+            Orb(
+                h.chat.unreadCount,
+                Modifier.size(48.dp).onGloballyPositioned {
+                    h.chatOrigin = it.boundsInRoot().center
+                },
+            ) { h.chatOpen = true }
         }
     }
 }

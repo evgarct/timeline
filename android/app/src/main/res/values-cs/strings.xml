@@ -365,6 +365,7 @@
     <string name="hermes_status_thinking">přemýšlí…</string>
     <string name="hermes_new_chat">Nový</string>
     <string name="hermes_close">Zavřít chat</string>
+    <string name="hermes_jump_latest">Na poslední zprávu</string>
     <string name="hermes_open_button">Otevřít chat s Hermesem</string>
     <string name="hermes_hero_title">Zeptej se na formu.</string>
     <string name="hermes_hero_accent">Vše na jednom místě.</string>

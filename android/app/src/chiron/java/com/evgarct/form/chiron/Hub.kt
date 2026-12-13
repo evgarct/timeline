@@ -65,6 +65,8 @@ internal class Hub : ViewModel() {
     var targets by mutableStateOf(goals(prefs, settings))
     var dictation by mutableStateOf("")
     var chatOpen by mutableStateOf(false)
+    /** Centre of the dock's Hermes orb in root coordinates: the chat grows out of it. */
+    var chatOrigin by mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified)
     var goalsOpen by mutableStateOf(false)
     var reminders by mutableStateOf(false)
     var capture by mutableStateOf<Launch?>(null)

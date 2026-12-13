@@ -1003,7 +1003,7 @@ private fun HermesTypingDot(delayMs: Int) {
     )
 }
 
-private fun toolLabelRes(category: HermesClient.Companion.ToolCategory): Int = when (category) {
+internal fun toolLabelRes(category: HermesClient.Companion.ToolCategory): Int = when (category) {
     HermesClient.Companion.ToolCategory.WRITING_FORM -> R.string.hermes_tool_writing
     HermesClient.Companion.ToolCategory.READING_NUTRITION -> R.string.hermes_tool_nutrition
     HermesClient.Companion.ToolCategory.READING_WORKOUT -> R.string.hermes_tool_workout

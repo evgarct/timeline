@@ -99,11 +99,11 @@ class HermesChatViewModel : ViewModel() {
     }
 
     private fun mergeServerMessages(serverList: List<HermesServerMessage>) {
-        // Keep any currently streaming local message while syncing persisted server messages.
-        val streaming = messages.filter { !it.done }
-        messages.clear()
-        serverList.forEach { s ->
-            messages += HermesUiMessage(
+        // Local turns keep their ids once the server echoes them back, and stay until it does, so
+        // list keys are stable: a sync never removes and re-inserts a bubble on screen.
+        // The newest server copy with the same role and text is the echo of a local turn.
+        val merged = serverList.map { s ->
+            HermesUiMessage(
                 id = s.id,
                 blocks = s.blocks,
                 ttl = s.ttl,
@@ -118,10 +118,20 @@ class HermesChatViewModel : ViewModel() {
                 done = true,
                 failed = false
             )
+        }.toMutableList()
+        val pending = mutableListOf<HermesUiMessage>()
+        messages.filter { it.id.startsWith("local-") }.forEach { local ->
+            val i = if (!local.done) -1 else merged.indexOfLast {
+                !it.id.startsWith("local-") && it.mine == local.mine &&
+                    it.text.trim() == local.text.trim()
+            }
+            if (i < 0) pending += local
+            else merged[i] = merged[i].copy(id = local.id, hasAttachment = local.hasAttachment)
         }
-        streaming.forEach { s ->
-            if (messages.none { it.id == s.id }) messages += s
-        }
+        val next = merged + pending
+        if (next == messages.toList()) return
+        messages.clear()
+        messages.addAll(next)
     }
 
     fun send(
