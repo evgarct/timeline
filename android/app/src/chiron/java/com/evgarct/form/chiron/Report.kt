@@ -36,7 +36,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun Report(h: Hub, entries: List<FoodEntry>, steps: Long?, batches: List<MealPhotoBatch>) {
+internal fun Report(h: Hub, entries: List<FoodEntry>, steps: Long?, batches: List<MealPhotoBatch>, account: String) {
     val context = LocalContext.current
     val errorText = str(R.string.ch_export_error)
     val scope = rememberCoroutineScope()
@@ -67,11 +67,15 @@ internal fun Report(h: Hub, entries: List<FoodEntry>, steps: Long?, batches: Lis
             .padding(bottom = 105.dp)
     ) {
         Row(
-            Modifier.height(64.dp).tap(str(R.string.ch_date)) { chooseDay(h, context) },
+            Modifier.fillMaxWidth().height(64.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(str(R.string.ch_report), fontSize = 28.sp, fontFamily = serif)
-            Caption(str(R.string.ch_for_day), Modifier.padding(start = 12.dp))
+            Row(Modifier.weight(1f).tap(str(R.string.ch_date)) { chooseDay(h, context) },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(str(R.string.ch_report), fontSize = 28.sp, fontFamily = serif)
+                Caption(str(R.string.ch_for_day), Modifier.padding(start = 12.dp))
+            }
+            ProfileButton(h, account)
         }
         HorizontalPager(pager, Modifier.fillMaxWidth().padding(vertical = 12.dp)) { p ->
             val start = week.minusWeeks((5200 - p).toLong())

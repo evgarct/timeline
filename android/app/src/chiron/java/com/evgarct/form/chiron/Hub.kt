@@ -51,6 +51,14 @@ internal class Hub : ViewModel() {
     lateinit var chat: HermesChatViewModel
     val snack = SnackbarHostState()
     var tab by mutableStateOf(Tab.Day)
+    var profileReturnTab = Tab.Day
+        private set
+
+    fun openProfile() {
+        if (tab != Tab.Profile) profileReturnTab = tab
+        tab = Tab.Profile
+    }
+
     var today by mutableStateOf(LocalDate.now())
     var minute by mutableIntStateOf(LocalTime.now().toSecondOfDay() / 60)
     var date by mutableStateOf(today)

@@ -94,7 +94,7 @@ internal fun ChatOverlay(h: Hub, state: AuraState) {
                 Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 16.dp)
             ) {
                 Row(
-                    Modifier.fillMaxWidth().height(58.dp).padding(start = 60.dp),
+                    Modifier.fillMaxWidth().height(58.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(

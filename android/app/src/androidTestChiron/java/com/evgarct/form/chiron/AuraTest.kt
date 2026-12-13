@@ -66,6 +66,65 @@ class AuraTest {
     }
 
     @Test
+    fun dockTargetsStayInPlaceDuringRapidSelection() {
+        val hub = Hub()
+        rule.setContent {
+            ChironTheme {
+                hub.chat = viewModel<HermesChatViewModel>()
+                Dock(hub, Modifier.width(320.dp))
+            }
+        }
+        val controls = listOf(R.string.ch_camera, R.string.ch_day, R.string.ch_food,
+            R.string.ch_export, R.string.hermes_open_button).map {
+            rule.onNodeWithContentDescription(app.getString(it))
+        }
+        fun bounds() = controls.map { it.fetchSemanticsNode().boundsInRoot }
+        val initial = bounds()
+        check(initial.zipWithNext().all { (left, right) -> left.right <= right.left })
+        rule.mainClock.autoAdvance = false
+        for (index in listOf(3, 2, 1)) {
+            controls[index].performClick()
+            rule.mainClock.advanceTimeBy(64)
+            controls[index].assertIsSelected()
+            check(bounds() == initial)
+        }
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun launcherIconUsesNightPaletteAndSameCompactMark() {
+        fun icon(mode: Int): android.graphics.drawable.AdaptiveIconDrawable {
+            val config = Configuration(app.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+            }
+            val context = app.createConfigurationContext(config)
+            val activity = context.packageManager.getLaunchIntentForPackage(app.packageName)!!
+                .resolveActivityInfo(context.packageManager, 0)
+            return context.getDrawable(activity.iconResource) as android.graphics.drawable.AdaptiveIconDrawable
+        }
+        fun render(layer: android.graphics.drawable.Drawable): Bitmap {
+            val bitmap = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888)
+            layer.setBounds(0, 0, 108, 108)
+            layer.draw(android.graphics.Canvas(bitmap))
+            return bitmap
+        }
+        val day = icon(Configuration.UI_MODE_NIGHT_NO)
+        val night = icon(Configuration.UI_MODE_NIGHT_YES)
+        check(android.graphics.Color.luminance(render(day.background).getPixel(54, 54)) > .5f)
+        check(android.graphics.Color.luminance(render(night.background).getPixel(54, 54)) < .2f)
+        val mark = render(night.foreground)
+        check(android.graphics.Color.luminance(mark.getPixel(54, 54)) > .5f)
+        val widths = (0 until mark.width).filter { x ->
+            (0 until mark.height).any { y -> android.graphics.Color.alpha(mark.getPixel(x, y)) > 127 }
+        }
+        check(widths.first() + widths.last() == 107 && widths.size in 34..37)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val mono = render(checkNotNull(night.monochrome))
+            check(android.graphics.Color.alpha(mono.getPixel(54, 54)) == 255)
+        }
+    }
+
+    @Test
     fun russianDayAndQuestion() {
         val hub = Hub().apply { minute = 760 }
         val localized =
@@ -105,9 +164,9 @@ class AuraTest {
                             6240,
                             null,
                             remember { mutableStateMapOf() },
+                            "Eva",
                         )
-                        Orb(1, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 21.dp)) {}
-                        Dock(hub, "Ева", Modifier.align(Alignment.BottomCenter))
+                        Dock(hub, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }
@@ -190,13 +249,14 @@ class AuraTest {
                                         6240,
                                         null,
                                         remember { mutableStateMapOf() },
+                                        "Eva",
                                     )
                                 Tab.Profile -> Profile(hub, "Eva") {}
-                                Tab.Export -> Report(hub, entries, 6240, emptyList())
-                                Tab.Food -> Diary(hub, emptyList())
+                                Tab.Export -> Report(hub, entries, 6240, emptyList(), "Eva")
+                                Tab.Food -> Diary(hub, emptyList(), "Eva")
                             }
                             if (!hub.goalsOpen)
-                                Dock(hub, "Eva", Modifier.align(Alignment.BottomCenter))
+                                Dock(hub, Modifier.align(Alignment.BottomCenter))
                             SnackbarHost(hub.snack, Modifier.align(Alignment.Center))
                         }
                     }
