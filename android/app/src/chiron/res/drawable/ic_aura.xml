@@ -1,21 +1,21 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#F3EEE5" android:pathData="M0 0H108V108H0Z"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="@color/chiron_launcher_surface" android:pathData="M0 0H108V108H0Z"/>
     <path android:pathData="M0 0H108V108H0Z">
         <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient android:type="radial" android:centerX="21" android:centerY="21" android:gradientRadius="79" android:startColor="#F7C6A3" android:endColor="#00F7C6A3"/>
+            <gradient android:type="radial" android:centerX="21" android:centerY="21" android:gradientRadius="79" android:startColor="@color/chiron_launcher_peach" android:endColor="@color/chiron_launcher_peach_clear"/>
         </aapt:attr>
     </path>
     <path android:pathData="M0 0H108V108H0Z">
         <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient android:type="radial" android:centerX="87" android:centerY="21" android:gradientRadius="79" android:startColor="#F4E3A1" android:endColor="#00F4E3A1"/>
+            <gradient android:type="radial" android:centerX="87" android:centerY="21" android:gradientRadius="79" android:startColor="@color/chiron_launcher_gold" android:endColor="@color/chiron_launcher_gold_clear"/>
         </aapt:attr>
     </path>
     <path android:pathData="M0 0H108V108H0Z">
         <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient android:type="radial" android:centerX="21" android:centerY="87" android:gradientRadius="79" android:startColor="#C5D8B4" android:endColor="#00C5D8B4"/>
+            <gradient android:type="radial" android:centerX="21" android:centerY="87" android:gradientRadius="79" android:startColor="@color/chiron_launcher_sage" android:endColor="@color/chiron_launcher_sage_clear"/>
         </aapt:attr>
     </path>
     <path android:pathData="M0 0H108V108H0Z">
         <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient android:type="radial" android:centerX="87" android:centerY="87" android:gradientRadius="79" android:startColor="#CFC4E6" android:endColor="#00CFC4E6"/>
+            <gradient android:type="radial" android:centerX="87" android:centerY="87" android:gradientRadius="79" android:startColor="@color/chiron_launcher_lilac" android:endColor="@color/chiron_launcher_lilac_clear"/>
         </aapt:attr>
     </path></vector>

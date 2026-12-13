@@ -47,6 +47,7 @@ internal fun Day(
     steps: Long?,
     missed: Meal?,
     positions: MutableMap<Slot, Offset>,
+    account: String,
 ) {
     val context = LocalContext.current
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -100,7 +101,7 @@ internal fun Day(
                 .padding(bottom = 92.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().height(58.dp).enter(),
+                Modifier.fillMaxWidth().height(58.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -119,6 +120,8 @@ internal fun Day(
                     ) {
                         Caption(str(R.string.hermes_title) + " · " + it)
                     }
+                Spacer(Modifier.weight(1f))
+                ProfileButton(h, account)
             }
             SyncPill(h)
             Spacer(Modifier.height(18.dp))
@@ -279,7 +282,7 @@ internal fun Day(
                     5,
                     steps?.toInt(),
                     h.targets[5],
-                    Modifier.weight(1f).tap { h.tab = Tab.Profile },
+                    Modifier.weight(1f).tap { h.openProfile() },
                 )
                 Footer(
                     0,

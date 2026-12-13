@@ -21,7 +21,9 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -105,28 +107,6 @@ internal fun ChironRoot(
     }
     val motion = LocalMotion.current
     val density = LocalDensity.current
-    val barHeight = with(density) { 104.dp.toPx() }
-    var hidden by remember(h.tab) { mutableStateOf(false) }
-    val scroll =
-        remember(h.tab) {
-            object : NestedScrollConnection {
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (consumed.y < -2) hidden = true
-                    if (consumed.y > 2 || available.y < 0) hidden = false
-                    return Offset.Zero
-                }
-            }
-        }
-    val offset =
-        animateFloatAsState(
-            if (hidden) barHeight else 0f,
-            tween(220, easing = Ease),
-            label = "dock",
-        )
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var flying by remember { mutableStateOf<LocalPendingPhotoBatch?>(null) }
     val positions = remember { mutableStateMapOf<Slot, Offset>() }
@@ -136,6 +116,7 @@ internal fun ChironRoot(
         when {
             h.goalsOpen -> h.goalsOpen = false
             h.reminders -> h.reminders = false
+            h.tab == Tab.Profile -> h.tab = h.profileReturnTab
             else -> h.tab = Tab.Day
         }
     }
@@ -146,7 +127,6 @@ internal fun ChironRoot(
             Aura(state, h.tab != Tab.Day || h.chatOpen)
             Box(
                 Modifier.fillMaxSize()
-                    .nestedScroll(scroll)
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
@@ -167,51 +147,20 @@ internal fun ChironRoot(
                         when (tab) {
                             Tab.Day ->
                                 Refresh(h) {
-                                    Day(h, state, meals, steps, missed, positions)
+                                    Day(h, state, meals, steps, missed, positions, account)
                                 }
-                            Tab.Food -> Refresh(h) { Diary(h, queue) }
-                            Tab.Export -> Report(h, entries, steps, batches)
+                            Tab.Food -> Refresh(h) { Diary(h, queue, account) }
+                            Tab.Export -> Report(h, entries, steps, batches, account)
                             Tab.Profile -> Profile(h, account, signOut)
                         }
                     }
                 }
-                if (!h.goalsOpen && !h.reminders)
-                    Dock(
-                        h,
-                        account,
-                        Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                            translationY = offset.value
-                        },
-                    )
+                if (!h.goalsOpen && !h.reminders && !h.chatOpen && h.capture == null)
+                    Dock(h, Modifier.align(Alignment.BottomCenter))
             }
             if (h.goalsOpen && h.tab != Tab.Profile)
                 Box(Modifier.fillMaxSize().systemBarsPadding().background(base)) { Goals(h) }
             ChatOverlay(h, state)
-            if ((!h.goalsOpen && (h.tab == Tab.Day || h.tab == Tab.Food)) || h.chatOpen) {
-                val slide =
-                    animateFloatAsState(
-                        if (h.chatOpen) 1f else 0f,
-                        tween(390, easing = Ease),
-                        label = "orb travel",
-                    )
-                BoxWithConstraints(
-                    Modifier.statusBarsPadding()
-                        .fillMaxWidth()
-                        .padding(horizontal = 21.dp, vertical = 8.dp)
-                ) {
-                    val length = with(density) { (maxWidth - 42.dp).toPx() }
-                    Orb(
-                        h.chat.unreadCount,
-                        Modifier.graphicsLayer {
-                            translationX = length * (1 - slide.value)
-                            scaleX = 1 + .1f * slide.value
-                            scaleY = scaleX
-                        },
-                    ) {
-                        h.chatOpen = !h.chatOpen
-                    }
-                }
-            }
         }
         h.add?.let { AddSheet(h, it) }
         var nutrients by remember { mutableStateOf<List<NutrientValue>?>(null) }
@@ -307,96 +256,81 @@ internal fun ChironRoot(
 }
 
 @Composable
-internal fun Dock(h: Hub, account: String, modifier: Modifier) {
-    val icons = listOf(R.drawable.ch_sun, R.drawable.ch_tools_kitchen_2, R.drawable.ch_share_2)
-    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        val small = maxWidth < 355.dp
-        val tile = if (small) 50.dp else 60.dp
-        val gap = if (small) 6.dp else 10.dp
-        val cell = if (small) 38.dp else 46.dp
-        val free = (maxWidth - tile * 2 - gap * 2 - 12.dp - cell * 3).coerceAtLeast(0.dp)
-        val label =
-            if (h.tab == Tab.Profile) 0.dp
-            else
-                when (h.tab) {
-                    Tab.Day -> 46.dp
-                    else -> 78.dp
-                }.coerceAtMost(free)
-        val extra =
-            Tab.entries.take(3).map {
-                animateDpAsState(
-                    if (it == h.tab) label else 0.dp,
-                    tween(240, easing = Ease),
-                    label = "caption",
+internal fun Dock(h: Hub, modifier: Modifier) {
+    val tabs = listOf(Tab.Day to R.drawable.ch_sun, Tab.Food to R.drawable.ch_tools_kitchen_2,
+        Tab.Export to R.drawable.ch_share_2)
+    val motion = LocalMotion.current
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NavHint(str(R.string.ch_camera)) { CameraButton(48.dp) { h.camera() } }
+        val track = RoundedCornerShape(24.dp)
+        BoxWithConstraints(
+            Modifier.weight(1f).height(60.dp).shadow(6.dp, track)
+                .background(base.copy(alpha = .96f), track).border(1.dp, edge, track).padding(4.dp)
+        ) {
+            val width = maxWidth / tabs.size
+            val showLabels = width >= 58.dp * LocalDensity.current.fontScale
+            val index = tabs.indexOfFirst { it.first == h.tab }
+            if (index >= 0) {
+                val x by animateDpAsState(
+                    width * index, if (motion) tween(200, easing = Ease) else snap(),
+                    label = "selected tab",
                 )
+                Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).fillMaxHeight()
+                    .background(ink.copy(alpha = .10f), RoundedCornerShape(20.dp)))
             }
-        val x by
-            animateDpAsState(
-                cell * h.tab.ordinal.coerceAtMost(2),
-                spring(.72f, 380f),
-                label = "indicator",
-            )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CameraButton(tile) { h.camera() }
-            Spacer(Modifier.width(gap))
-            val track = RoundedCornerShape(24.dp)
-            Box(
-                Modifier.height(tile)
-                    .shadow(10.dp, track, ambientColor = Ink.copy(.18f), spotColor = Ink.copy(.12f))
-                    .background(glass, track)
-                    .border(1.dp, edge, track)
-                    .padding(6.dp)
-            ) {
-                if (h.tab != Tab.Profile)
-                    Box(
-                        Modifier.offset(x)
-                            .width(cell + extra[h.tab.ordinal].value)
-                            .fillMaxHeight()
-                            .shadow(4.dp, RoundedCornerShape(18.dp))
-                            .background(strong)
-                    )
-                Row {
-                    icons.forEachIndexed { i, id ->
-                        val tab = Tab.entries[i]
-                        val title = str(tab.title)
-                        Row(
-                            Modifier.width(cell + extra[i].value).fillMaxHeight().clip(track).tap(
-                                title
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                tabs.forEach { (tab, icon) ->
+                    val title = str(tab.title)
+                    val selected = tab == h.tab
+                    val tint = if (selected) ink else muted
+                    Box(Modifier.weight(1f)) {
+                        NavHint(title) {
+                            Column(
+                                Modifier.fillMaxSize().clip(track)
+                                    .selectable(selected, role = Role.Tab) { h.tab = tab }
+                                    .semantics { contentDescription = title },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
-                                h.tab = tab
-                            },
-                            Arrangement.Center,
-                            Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painterResource(id),
-                                null,
-                                Modifier.size(20.dp),
-                                tint = if (tab == h.tab) ink else muted,
-                            )
-                            if (extra[i].value > 2.dp)
-                                Text(
-                                    title,
-                                    Modifier.padding(start = 6.dp).widthIn(max = extra[i].value),
-                                    fontSize = if (small) 12.sp else 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                Icon(painterResource(icon), null, Modifier.size(20.dp), tint = tint)
+                                if (showLabels) Text(
+                                    title, Modifier.clearAndSetSemantics {}, color = tint,
+                                    fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Avatar(
-                account,
-                tile,
-                Modifier.tap(str(R.string.ch_profile)) { h.tab = Tab.Profile }
-                    .then(
-                        if (h.tab == Tab.Profile) Modifier.border(2.dp, ink, Squircle).padding(4.dp)
-                        else Modifier
-                    ),
-            )
+        }
+        NavHint(str(R.string.hermes_open_button)) {
+            Orb(h.chat.unreadCount, Modifier.size(48.dp)) { h.chatOpen = true }
+        }
+    }
+}
+
+@Composable
+private fun NavHint(label: String, content: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        content = content,
+    )
+}
+
+@Composable
+internal fun ProfileButton(h: Hub, account: String) {
+    val label = str(R.string.ch_profile)
+    NavHint(label) {
+        IconButton(onClick = { h.openProfile() }, modifier = Modifier.size(48.dp)
+            .semantics { contentDescription = label }) {
+            Avatar(account, 36.dp, Modifier.clearAndSetSemantics {})
         }
     }
 }
@@ -417,7 +351,7 @@ internal fun Avatar(name: String, size: Dp, modifier: Modifier = Modifier) {
         modifier.size(size).background(Color(0xFFA3B49D), Squircle),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name.take(1).uppercase(), fontFamily = serif, fontSize = 26.sp, color = Ink)
+        Text(name.take(1).uppercase(), fontFamily = serif, fontSize = (size.value * .46f).sp, color = Ink)
     }
 }
 
