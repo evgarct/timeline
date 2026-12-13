@@ -1,4 +1,12 @@
 <resources>
-    <color name="chiron_launcher_mark">#1E1A16</color>
     <color name="chiron_launcher_surface">#F3EEE5</color>
+    <color name="chiron_launcher_mark">#1E1A16</color>
+    <color name="chiron_launcher_peach">#F7C6A3</color>
+    <color name="chiron_launcher_peach_clear">#00F7C6A3</color>
+    <color name="chiron_launcher_gold">#F4E3A1</color>
+    <color name="chiron_launcher_gold_clear">#00F4E3A1</color>
+    <color name="chiron_launcher_sage">#C5D8B4</color>
+    <color name="chiron_launcher_sage_clear">#00C5D8B4</color>
+    <color name="chiron_launcher_lilac">#CFC4E6</color>
+    <color name="chiron_launcher_lilac_clear">#00CFC4E6</color>
 </resources>

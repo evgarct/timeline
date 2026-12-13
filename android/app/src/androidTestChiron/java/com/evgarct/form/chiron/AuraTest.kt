@@ -111,7 +111,10 @@ class AuraTest {
         val day = icon(Configuration.UI_MODE_NIGHT_NO)
         val night = icon(Configuration.UI_MODE_NIGHT_YES)
         check(android.graphics.Color.luminance(render(day.background).getPixel(54, 54)) > .5f)
-        check(android.graphics.Color.luminance(render(night.background).getPixel(54, 54)) < .2f)
+        val darkAura = render(night.background)
+        check(android.graphics.Color.luminance(darkAura.getPixel(54, 54)) < .2f)
+        val stops = listOf(21 to 21, 87 to 21, 21 to 87, 87 to 87)
+        check(stops.map { (x, y) -> darkAura.getPixel(x, y) }.distinct().size == stops.size)
         val mark = render(night.foreground)
         check(android.graphics.Color.luminance(mark.getPixel(54, 54)) > .5f)
         val widths = (0 until mark.width).filter { x ->
