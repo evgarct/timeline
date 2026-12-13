@@ -51,7 +51,7 @@ internal fun chooseDay(h: Hub, activity: android.content.Context) {
 }
 
 @Composable
-internal fun Diary(h: Hub, queue: List<LocalPendingPhotoBatch>, account: String) {
+internal fun Diary(h: Hub, queue: List<LocalPendingPhotoBatch>) {
     val context = LocalContext.current
     val max = 36500
     fun page(day: LocalDate) =
@@ -72,7 +72,7 @@ internal fun Diary(h: Hub, queue: List<LocalPendingPhotoBatch>, account: String)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(58.dp),
+            Modifier.fillMaxWidth().height(HeaderHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -128,7 +128,7 @@ internal fun Diary(h: Hub, queue: List<LocalPendingPhotoBatch>, account: String)
                     Icon(Icons.Rounded.ChevronRight, str(R.string.ch_next), Modifier.size(18.dp))
                 }
             }
-            ProfileButton(h, account)
+            ProfileSlot()
         }
         SyncPill(h)
         HorizontalPager(
