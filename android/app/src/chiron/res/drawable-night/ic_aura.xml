@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Night: two main glows (peach top-left, lilac bottom-right) and two small accents, sized so
+         they only meet softly in the middle and the field between them stays dark. -->
+    <path android:fillColor="@color/chiron_launcher_surface" android:pathData="M0 0H108V108H0Z"/>
+    <path android:pathData="M0 0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="90" android:centerY="18" android:gradientRadius="28" android:startColor="@color/chiron_launcher_gold" android:endColor="@color/chiron_launcher_gold_clear"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0 0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="18" android:centerY="90" android:gradientRadius="28" android:startColor="@color/chiron_launcher_sage" android:endColor="@color/chiron_launcher_sage_clear"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0 0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="20" android:centerY="20" android:gradientRadius="46" android:startColor="@color/chiron_launcher_peach" android:endColor="@color/chiron_launcher_peach_clear"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0 0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="90" android:centerY="90" android:gradientRadius="48" android:startColor="@color/chiron_launcher_lilac" android:endColor="@color/chiron_launcher_lilac_clear"/>
+        </aapt:attr>
+    </path>
+</vector>

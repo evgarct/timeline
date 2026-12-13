@@ -1,12 +1,14 @@
 <resources>
-    <color name="chiron_launcher_surface">#201D25</color>
+    <!-- Night icon: a deep near-black field with luminous glows that fade into it, so colour
+         reads as light in the dark instead of four muted tones mixing into mud. -->
+    <color name="chiron_launcher_surface">#121017</color>
     <color name="chiron_launcher_mark">#FFF6E9</color>
-    <color name="chiron_launcher_peach">#864D3D</color>
-    <color name="chiron_launcher_peach_clear">#00864D3D</color>
-    <color name="chiron_launcher_gold">#766037</color>
-    <color name="chiron_launcher_gold_clear">#00766037</color>
-    <color name="chiron_launcher_sage">#385448</color>
-    <color name="chiron_launcher_sage_clear">#00385448</color>
-    <color name="chiron_launcher_lilac">#584674</color>
-    <color name="chiron_launcher_lilac_clear">#00584674</color>
+    <color name="chiron_launcher_peach">#E6E38B63</color>
+    <color name="chiron_launcher_peach_clear">#00E38B63</color>
+    <color name="chiron_launcher_gold">#99D8AE5A</color>
+    <color name="chiron_launcher_gold_clear">#00D8AE5A</color>
+    <color name="chiron_launcher_sage">#995FA37E</color>
+    <color name="chiron_launcher_sage_clear">#005FA37E</color>
+    <color name="chiron_launcher_lilac">#E68A6CD6</color>
+    <color name="chiron_launcher_lilac_clear">#008A6CD6</color>
 </resources>
