@@ -128,6 +128,26 @@ class AuraTest {
         }
         val day = icon(Configuration.UI_MODE_NIGHT_NO)
         val night = icon(Configuration.UI_MODE_NIGHT_YES)
+        // Full icons as the launcher draws them (circle mask), saved for visual review.
+        for ((name, ic) in listOf("day" to day, "night" to night)) {
+            val size = 432
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            val clip = android.graphics.Path().apply {
+                addCircle(size / 2f, size / 2f, size / 2f, android.graphics.Path.Direction.CW)
+            }
+            canvas.drawColor(if (name == "day") 0xFFE9E6EE.toInt() else 0xFF0B0B0E.toInt())
+            canvas.clipPath(clip)
+            // An adaptive icon shows the middle 72 of its 108 units.
+            canvas.scale(1.5f, 1.5f, size / 2f, size / 2f)
+            for (layer in listOf(ic.background, ic.foreground)) {
+                layer.setBounds(0, 0, size, size)
+                layer.draw(canvas)
+            }
+            File(app.getExternalFilesDir(null), "aura-icon-$name.png").outputStream().use {
+                out.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
         check(android.graphics.Color.luminance(render(day.background).getPixel(54, 54)) > .5f)
         val darkAura = render(night.background)
         check(android.graphics.Color.luminance(darkAura.getPixel(54, 54)) < .2f)
