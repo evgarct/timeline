@@ -428,6 +428,7 @@
     <string name="hermes_status_thinking">думает…</string>
     <string name="hermes_new_chat">Новый</string>
     <string name="hermes_close">Закрыть чат</string>
+    <string name="hermes_jump_latest">К последнему сообщению</string>
     <string name="hermes_open_button">Открыть чат с Гермесом</string>
     <string name="hermes_hero_title">Спроси о форме.</string>
     <string name="hermes_hero_accent">Всё перед глазами.</string>

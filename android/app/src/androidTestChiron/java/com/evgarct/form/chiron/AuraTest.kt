@@ -21,6 +21,7 @@ import com.evgarct.form.R
 import com.evgarct.form.core.theme.ThemeMode
 import com.evgarct.form.data.models.*
 import com.evgarct.form.ui.hermes.HermesChatViewModel
+import com.evgarct.form.ui.hermes.HermesUiMessage
 import com.evgarct.form.ui.nutrition.NutritionViewModel
 import java.io.File
 import org.junit.Rule
@@ -314,6 +315,63 @@ class AuraTest {
         } finally {
             rule.runOnIdle { app.appPreferences.updateThemeMode(original) }
         }
+    }
+
+    @Test
+    fun hermesChatStreamsAnchoredWithoutPaperclip() {
+        val h = Hub()
+        rule.setContent { ChironTheme { ChironRoot(h, "Eva", null, {}, {}) } }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription(app.getString(R.string.hermes_open_button)).performClick()
+        rule.mainClock.advanceTimeBy(220)
+        capture("chat-opening")
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription(app.getString(R.string.hermes_close)).assertIsDisplayed()
+        rule.onAllNodesWithContentDescription(app.getString(R.string.hermes_attach_photo))
+            .assertCountEquals(0)
+        rule.onNodeWithContentDescription(app.getString(R.string.ch_camera)).assertIsDisplayed()
+        rule.waitUntil(8000) { !h.chat.loadingHistory }
+        capture("chat-empty")
+
+        val question = "How did I eat today?"
+        val words = ("Protein is on track at 118 g of 140 g. Calories are 1,640 of 2,100, " +
+            "so dinner has room for a full plate. Fibre is low: add vegetables or beans.")
+            .split(" ")
+        rule.runOnIdle {
+            h.chat.messages += HermesUiMessage(id = "local-u-test", mine = true, source = "chat",
+                text = question)
+        }
+        val asked = rule.onNodeWithText(question)
+        var top = asked.fetchSemanticsNode().boundsInRoot.top
+        var anchor: Float? = null
+        for (n in listOf(3, 9, 17, words.size)) {
+            val text = words.take(n).joinToString(" ")
+            rule.runOnIdle {
+                val reply = HermesUiMessage(id = "local-a-test", mine = false, source = "chat",
+                    text = text, done = n == words.size)
+                val i = h.chat.messages.indexOfFirst { it.id == reply.id }
+                if (i >= 0) h.chat.messages[i] = reply else h.chat.messages += reply
+            }
+            rule.waitForIdle()
+            val bottom = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.bottom
+            // The growing reply stays pinned above the composer; earlier bubbles only move up.
+            check(anchor == null || kotlin.math.abs(bottom - anchor!!) < 2f) { "$bottom vs $anchor" }
+            anchor = bottom
+            val now = asked.fetchSemanticsNode().boundsInRoot.top
+            check(now <= top + 1f) { "question moved down: $top -> $now" }
+            top = now
+        }
+        capture("chat-reply")
+        val original = app.appPreferences.themeMode
+        try {
+            rule.runOnIdle { app.appPreferences.updateThemeMode(ThemeMode.DARK) }
+            capture("chat-dark")
+        } finally {
+            rule.runOnIdle { app.appPreferences.updateThemeMode(original) }
+        }
+        rule.onNodeWithContentDescription(app.getString(R.string.hermes_close)).performClick()
+        rule.onNodeWithContentDescription(app.getString(R.string.ch_day)).assertIsDisplayed()
     }
 
     @Test
