@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.*
@@ -147,16 +148,17 @@ internal fun ChironRoot(
                         when (tab) {
                             Tab.Day ->
                                 Refresh(h) {
-                                    Day(h, state, meals, steps, missed, positions, account)
+                                    Day(h, state, meals, steps, missed, positions)
                                 }
-                            Tab.Food -> Refresh(h) { Diary(h, queue, account) }
-                            Tab.Export -> Report(h, entries, steps, batches, account)
+                            Tab.Food -> Refresh(h) { Diary(h, queue) }
+                            Tab.Export -> Report(h, entries, steps, batches)
                             Tab.Profile -> Profile(h, account, signOut)
                         }
                     }
                 }
-                if (!h.goalsOpen && !h.reminders && !h.chatOpen && h.capture == null)
-                    Dock(h, Modifier.align(Alignment.BottomCenter))
+                val chrome = !h.goalsOpen && !h.reminders && !h.chatOpen && h.capture == null
+                ProfileCorner(h, account, chrome, Modifier.align(Alignment.TopEnd))
+                if (chrome) Dock(h, Modifier.align(Alignment.BottomCenter))
             }
             if (h.goalsOpen && h.tab != Tab.Profile)
                 Box(Modifier.fillMaxSize().systemBarsPadding().background(base)) { Goals(h) }
@@ -259,7 +261,6 @@ internal fun ChironRoot(
 internal fun Dock(h: Hub, modifier: Modifier) {
     val tabs = listOf(Tab.Day to R.drawable.ch_sun, Tab.Food to R.drawable.ch_tools_kitchen_2,
         Tab.Export to R.drawable.ch_share_2)
-    val motion = LocalMotion.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -274,14 +275,11 @@ internal fun Dock(h: Hub, modifier: Modifier) {
             val width = maxWidth / tabs.size
             val showLabels = width >= 58.dp * LocalDensity.current.fontScale
             val index = tabs.indexOfFirst { it.first == h.tab }
-            if (index >= 0) {
-                val x by animateDpAsState(
-                    width * index, if (motion) tween(200, easing = Ease) else snap(),
-                    label = "selected tab",
-                )
-                Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).fillMaxHeight()
-                    .background(ink.copy(alpha = .10f), RoundedCornerShape(20.dp)))
-            }
+            // One quiet state change: no ripple or press highlight before selection, and the
+            // selected plate lands on the new tab in the same frame as the tint.
+            if (index >= 0)
+                Box(Modifier.offset { IntOffset((width * index).roundToPx(), 0) }.width(width)
+                    .fillMaxHeight().background(ink.copy(alpha = .10f), RoundedCornerShape(20.dp)))
             Row(Modifier.fillMaxSize().selectableGroup()) {
                 tabs.forEach { (tab, icon) ->
                     val title = str(tab.title)
@@ -291,7 +289,12 @@ internal fun Dock(h: Hub, modifier: Modifier) {
                         NavHint(title) {
                             Column(
                                 Modifier.fillMaxSize().clip(track)
-                                    .selectable(selected, role = Role.Tab) { h.tab = tab }
+                                    .selectable(
+                                        selected,
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        role = Role.Tab,
+                                    ) { h.tab = tab }
                                     .semantics { contentDescription = title },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -322,6 +325,31 @@ private fun NavHint(label: String, content: @Composable () -> Unit) {
         state = rememberTooltipState(),
         content = content,
     )
+}
+
+/** Shared height of every tab header row; the shell's profile avatar is centred on it. */
+internal val HeaderHeight = 58.dp
+
+/** Keeps a header row's trailing space free for the shell's profile avatar. */
+@Composable
+internal fun ProfileSlot() = Spacer(Modifier.size(48.dp))
+
+/**
+ * The avatar lives in the shell, outside the sliding tab content, so it stays put while Day,
+ * Nutrition and Export switch underneath it. Tab headers reserve its space with [ProfileSlot].
+ */
+@Composable
+internal fun ProfileCorner(h: Hub, account: String, visible: Boolean, modifier: Modifier) {
+    AnimatedVisibility(
+        visible && h.tab != Tab.Profile,
+        modifier.padding(end = 22.dp).height(HeaderHeight),
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(90)),
+    ) {
+        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+            ProfileButton(h, account)
+        }
+    }
 }
 
 @Composable

@@ -92,6 +92,23 @@ class AuraTest {
     }
 
     @Test
+    fun profileAvatarStaysFixedWhileTabsSwitch() {
+        val h = Hub()
+        rule.setContent { ChironTheme { ChironRoot(h, "Eva", null, {}, {}) } }
+        val profile = rule.onNodeWithContentDescription(app.getString(R.string.ch_profile))
+        val initial = profile.fetchSemanticsNode().boundsInRoot
+        rule.mainClock.autoAdvance = false
+        for (tab in listOf(R.string.ch_food, R.string.ch_export, R.string.ch_day)) {
+            rule.onNodeWithContentDescription(app.getString(tab)).performClick()
+            for (frame in 0 until 6) {
+                rule.mainClock.advanceTimeBy(48)
+                check(profile.fetchSemanticsNode().boundsInRoot == initial)
+            }
+        }
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test
     fun launcherIconUsesNightPaletteAndSameCompactMark() {
         fun icon(mode: Int): android.graphics.drawable.AdaptiveIconDrawable {
             val config = Configuration(app.resources.configuration).apply {
@@ -167,7 +184,6 @@ class AuraTest {
                             6240,
                             null,
                             remember { mutableStateMapOf() },
-                            "Eva",
                         )
                         Dock(hub, Modifier.align(Alignment.BottomCenter))
                     }
@@ -252,12 +268,12 @@ class AuraTest {
                                         6240,
                                         null,
                                         remember { mutableStateMapOf() },
-                                        "Eva",
                                     )
                                 Tab.Profile -> Profile(hub, "Eva") {}
-                                Tab.Export -> Report(hub, entries, 6240, emptyList(), "Eva")
-                                Tab.Food -> Diary(hub, emptyList(), "Eva")
+                                Tab.Export -> Report(hub, entries, 6240, emptyList())
+                                Tab.Food -> Diary(hub, emptyList())
                             }
+                            ProfileCorner(hub, "Eva", !hub.goalsOpen, Modifier.align(Alignment.TopEnd))
                             if (!hub.goalsOpen)
                                 Dock(hub, Modifier.align(Alignment.BottomCenter))
                             SnackbarHost(hub.snack, Modifier.align(Alignment.Center))
