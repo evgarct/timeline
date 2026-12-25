@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,6 +36,8 @@ class HermesClient(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    private val jobHttp = streamHttp.newBuilder().readTimeout(20, TimeUnit.SECONDS).build()
+
     val configured: Boolean
         get() = baseUrl.isNotBlank() && apiKey.isNotBlank()
 
@@ -44,6 +47,31 @@ class HermesClient(
         data class Tool(val label: String, val running: Boolean) : AgentEvent
         data class Failed(val message: String, val unreachable: Boolean = false) : AgentEvent
         data object Done : AgentEvent
+    }
+
+    enum class JobRun { STARTED, REJECTED, UNREACHABLE }
+
+    /**
+     * Asks Hermes to run one of its scheduled jobs now (its scheduler picks it up within a minute).
+     * A run requested while the job is already working is kept and starts afterwards.
+     */
+    suspend fun runJob(jobId: String): JobRun = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + "/api/jobs/$jobId/run")
+            .header("Authorization", "Bearer $apiKey")
+            .post(ByteArray(0).toRequestBody())
+            .build()
+        try {
+            jobHttp.newCall(request).execute().use { response ->
+                when {
+                    response.isSuccessful -> JobRun.STARTED
+                    response.code in 400..499 && response.code != 408 && response.code != 429 -> JobRun.REJECTED
+                    else -> JobRun.UNREACHABLE
+                }
+            }
+        } catch (_: IOException) {
+            JobRun.UNREACHABLE
+        }
     }
 
     /**

@@ -30,6 +30,8 @@ android {
         // Real values live in android/local.properties (gitignored), see android/local.properties.example.
         buildConfigField("String", "HERMES_URL", localProp("hermes.api.url", "https://hermes.safronov.dev/agent"))
         buildConfigField("String", "HERMES_KEY", localProp("hermes.api.key"))
+        // The Hermes cron job that reads queued meal photos; the app starts it after an upload.
+        buildConfigField("String", "HERMES_PHOTO_JOB_ID", localProp("hermes.photo.job.id", "72df5ed034b4"))
     }
 
     buildTypes {

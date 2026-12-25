@@ -35,6 +35,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.evgarct.form.FormApp
 import com.evgarct.form.R
@@ -150,10 +153,14 @@ fun RootScreen(
     var hermesOpen by remember { mutableStateOf(false) }
     var hermesOrigin by remember { mutableStateOf(Offset.Unspecified) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            hermesViewModel.refreshFeed(markRead = hermesOpen)
-            delay(25_000)
+    // Only while the app is on screen: a request every 25 s from the background never lets Neon sleep.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                hermesViewModel.refreshFeed(markRead = hermesOpen)
+                delay(25_000)
+            }
         }
     }
 

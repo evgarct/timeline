@@ -15,7 +15,14 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-class MealPhotoRepository(private val apiClient: ApiClient) {
+/**
+ * [onBatchQueued] runs after every call that puts a batch into Hermes' queue. Nothing polls for
+ * queued batches at a short interval, so a new call of that kind must report it too.
+ */
+class MealPhotoRepository(
+    private val apiClient: ApiClient,
+    private val onBatchQueued: () -> Unit = {}
+) {
 
     @OptIn(ExperimentalSerializationApi::class)
     private val requestJson = Json(apiClient.json) {
@@ -49,17 +56,17 @@ class MealPhotoRepository(private val apiClient: ApiClient) {
     suspend fun completeBatch(batchId: String): Result<MealPhotoBatch> = patchBatch(
         batchId,
         PatchMealPhotoBatchRequest(action = "complete")
-    )
+    ).onSuccess { onBatchQueued() }
 
     suspend fun retryBatch(batchId: String): Result<MealPhotoBatch> = patchBatch(
         batchId,
         PatchMealPhotoBatchRequest(action = "retry")
-    )
+    ).onSuccess { onBatchQueued() }
 
     suspend fun answerClarification(batchId: String, answer: String): Result<MealPhotoBatch> = patchBatch(
         batchId,
         PatchMealPhotoBatchRequest(clarificationAnswer = answer)
-    )
+    ).onSuccess { onBatchQueued() }
 
     suspend fun setPhotoIncludeInPdf(batchId: String, photoId: String, includeInPdf: Boolean): Result<MealPhotoBatch> = patchBatch(
         batchId,
