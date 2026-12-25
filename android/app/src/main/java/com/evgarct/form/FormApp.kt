@@ -27,6 +27,7 @@ import com.evgarct.form.data.nutrition.MealPhotoQueueStore
 import com.evgarct.form.data.workout.WorkoutDraftStore
 import com.evgarct.form.work.WorkoutSyncWorker
 import com.evgarct.form.work.ActivitySyncWorker
+import com.evgarct.form.work.HermesWakeWorker
 import com.evgarct.form.work.MealPhotoUploadWorker
 import com.evgarct.form.work.NutritionSyncWorker
 import java.time.LocalDateTime
@@ -84,7 +85,7 @@ class FormApp : Application() {
         activityRepository = ActivityRepository(apiClient)
         workoutRepository = WorkoutRepository(apiClient, WorkoutDraftStore(this))
         mealPhotoQueueStore = MealPhotoQueueStore(this)
-        mealPhotoRepository = MealPhotoRepository(apiClient)
+        mealPhotoRepository = MealPhotoRepository(apiClient, onBatchQueued = { HermesWakeWorker.enqueue(this) })
         hermesClient = HermesClient()
         hermesMessageRepository = HermesMessageRepository(apiClient)
 
